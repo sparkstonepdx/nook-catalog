@@ -4,7 +4,9 @@
 // both. Nothing outside NPM_SCOPES is passed through, so it's never a general npm mirror, and a name that's public on
 // npmjs.org can't be published here, so the two never collide.
 //
-// Behind nook's token check ({"auth": "nook-token"}): every request arrives with X-Nook-App and never the token.
+// Behind nook's login ({"auth": "nook-login", "ownTokens": true}): a request arrives with X-Nook-App (an app's deploy
+// token, never the token itself), X-Nook-User (someone logged in to nook) or, in Authorization, a token that isn't
+// nook's, for this registry to check as one of its install tokens (tokens.go).
 package main
 
 import (

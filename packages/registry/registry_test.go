@@ -18,18 +18,25 @@ import (
 	"testing"
 )
 
-// nookAuth stands in for nook's token check: "Bearer token-APP" becomes X-Nook-App: APP, anything else is a 401.
+// nookAuth stands in for nook's check with "ownTokens": "Bearer token-APP" becomes X-Nook-App: APP and loses its
+// Authorization, "Bearer user-NAME" a nook login (X-Nook-User), any other Authorization goes on for the registry
+// to check, and nothing at all is a 401.
 func nookAuth(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del("X-Nook-App")
-		app, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer token-")
-		if !ok {
+		r.Header.Del("X-Nook-User")
+		authz := r.Header.Get("Authorization")
+		if user, ok := strings.CutPrefix(authz, "Bearer user-"); ok {
+			r.Header.Set("X-Nook-User", user)
+			r.Header.Del("Authorization")
+		} else if app, ok := strings.CutPrefix(authz, "Bearer token-"); ok {
+			r.Header.Set("X-Nook-App", app)
+			r.Header.Del("Authorization")
+		} else if authz == "" {
 			w.Header().Set("WWW-Authenticate", `Basic realm="nook"`)
 			http.Error(w, "unauthorized", 401)
 			return
 		}
-		r.Header.Set("X-Nook-App", app)
-		r.Header.Del("Authorization")
 		h.ServeHTTP(w, r)
 	})
 }
