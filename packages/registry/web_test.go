@@ -141,7 +141,7 @@ func TestViewer(t *testing.T) {
 	}
 	tok := makeToken(t, srv.URL, "ci")
 	code, page = get(t, "GET", srv.URL+"/-/web/pkg/@sparkstone/kit", tok, nil)
-	if code != 200 || !strings.Contains(page, "pnpm add @sparkstone/kit@1.2.0") || !strings.Contains(page, "Use &lt;b&gt;it&lt;/b&gt;.") || !strings.Contains(page, "latest") {
+	if code != 200 || !strings.Contains(page, "pnpm add @sparkstone/kit@1.2.0") || !strings.Contains(page, "<h1>kit</h1>") || !strings.Contains(page, "<p>Use &lt;b&gt;it&lt;/b&gt;.</p>") || !strings.Contains(page, "latest") {
 		t.Fatalf("package page: %d %s", code, page)
 	}
 	if _, page := get(t, "GET", srv.URL+"/", tok, nil); strings.Contains(page, "New install token") {
