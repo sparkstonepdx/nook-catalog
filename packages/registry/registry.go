@@ -43,10 +43,11 @@ type server struct {
 	now    func() time.Time
 	mu     sync.Mutex   // publishes and tag changes, one at a time
 	client *http.Client // to the public registry: passThrough and publicExists
+	tokens *tokenStore  // install tokens (tokens.go)
 }
 
 func newServer(dir string, cfg config) *server {
-	return &server{dir: dir, cfg: cfg, now: time.Now, client: &http.Client{Timeout: 15 * time.Second}}
+	return &server{dir: dir, cfg: cfg, now: time.Now, client: &http.Client{Timeout: 15 * time.Second}, tokens: newTokenStore(dir)}
 }
 
 // passThrough serves a public package in one of NPM_SCOPES from the public registry, as it answers: its tarball links
@@ -113,11 +114,42 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{})
 		return
 	}
-	app := r.Header.Get("X-Nook-App")
-	if p == "/v2" || strings.HasPrefix(p, "/v2/") { // container images (oci.go)
-		if !appRE.MatchString(app) {
+	// Who's asking: an app's deploy token (X-Nook-App, from nook's check; it may publish), a person logged in to
+	// nook (X-Nook-User), or one of this registry's install tokens (tokens.go), which nook passes on. The last two
+	// only read.
+	app, user := r.Header.Get("X-Nook-App"), r.Header.Get("X-Nook-User")
+	if !appRE.MatchString(app) {
+		app = ""
+	}
+	reader := ""
+	if app == "" {
+		label, sent, err := s.tokens.check(r)
+		switch {
+		case err == errTooMany:
+			fail(w, 429, err.Error())
+			return
+		case err != nil:
 			w.Header().Set("WWW-Authenticate", `Basic realm="nook"`)
-			ociFail(w, 401, "UNAUTHORIZED", "docker login with any username and your app's NOOK_TOKEN as the password")
+			if strings.HasPrefix(p, "/v2") {
+				ociFail(w, 401, "UNAUTHORIZED", err.Error())
+			} else {
+				fail(w, 401, err.Error())
+			}
+			return
+		case sent:
+			reader = label
+		}
+	}
+	known := app != "" || user != "" || reader != ""
+	get := r.Method == "GET" || r.Method == "HEAD"
+	if p == "/v2" || strings.HasPrefix(p, "/v2/") { // container images (oci.go)
+		if !known {
+			w.Header().Set("WWW-Authenticate", `Basic realm="nook"`)
+			ociFail(w, 401, "UNAUTHORIZED", "docker login with any username and a NOOK_TOKEN (an app's, or an install token to pull) as the password")
+			return
+		}
+		if app == "" && !get {
+			ociFail(w, 403, "DENIED", "pushing needs an app's deploy token: an install token or a nook login only pulls")
 			return
 		}
 		if p == "/v2" {
@@ -127,12 +159,27 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveOCI(w, r, app)
 		return
 	}
-	if !appRE.MatchString(app) {
+	if !known {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="nook"`)
-		fail(w, 401, "send your app's NOOK_TOKEN: //HOST/:_authToken=${NOOK_TOKEN} in .npmrc")
+		fail(w, 401, "send a NOOK_TOKEN (an app's, or an install token): //HOST/:_authToken=${NOOK_TOKEN} in .npmrc")
 		return
 	}
-	get := r.Method == "GET" || r.Method == "HEAD"
+	if p == "/" || strings.HasPrefix(p, "/-/web/") { // the viewer (web.go)
+		s.web(w, r, strings.TrimPrefix(p, "/-/web"), user, reader)
+		return
+	}
+	if app == "" && !get {
+		fail(w, 403, "publishing needs an app's deploy token: an install token or a nook login only installs")
+		return
+	}
+	if p == "/-/whoami" && get && app == "" {
+		who := user
+		if who == "" {
+			who = "reader:" + reader
+		}
+		writeJSON(w, 200, map[string]string{"username": who})
+		return
+	}
 	switch {
 	case p == "/-/whoami" && get:
 		writeJSON(w, 200, map[string]string{"username": app})

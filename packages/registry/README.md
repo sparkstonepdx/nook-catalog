@@ -2,10 +2,12 @@
 
 A private npm registry and container image registry for the apps on a [nook](https://github.com/sparkstonepdx/nook) server: publish and install your own packages, push and pull your own images, with the `NOOK_TOKEN` each app's CI already has.
 
-- **No new secrets:** nook checks the token before a request gets here (`{"auth": "nook-token"}`), and this server only sees which app is asking. Every path needs a token, so nothing here is public.
+- **No new secrets:** nook checks an app's token before a request gets here (`{"auth": "nook-login"}`), and this server only sees which app is asking. Every path needs a token or a nook login, so nothing here is public.
+- **Install tokens:** for a laptop or another project's CI, this registry's own tokens install and pull, and publish nothing. Anyone logged in to nook makes and revokes them in the viewer. nook passes them through to here (`"ownTokens": true`, nook 1.56 or later); they're kept as SHA-256 in `data/npm/tokens.json`, with who made them and when each was last used (to the hour). Ten wrong tokens from one address in ten minutes get a 429.
+- **A viewer:** open the registry's address in a browser and log in with nook: its packages (versions, tags, readme) and images (tags), how to install from here, and the install tokens. It only reads, apart from making and revoking install tokens, which it takes only from its own pages.
 - **One scope, private and public together:** apps point their scope here (`@sparkstone:registry=...`). Private packages (`@sparkstone/kit`) come from here, and the scope's public ones (`@sparkstone/css`) are passed through from npmjs.org as it answers, tarball links included, so npm downloads those from npmjs.org without this registry's token. Only names in `NPM_SCOPES` pass through: it's never a general npm mirror, and npm gets every other package from npmjs.org itself.
 - **No name collisions:** before a name's first publish here, it asks npmjs.org whether that name exists, read-only. A public name is refused, so an app whose `.npmrc` is missing the scope line can't get the other package by mistake. If npmjs.org can't be asked, a new name waits (502) rather than skip the check. New versions of a name already here don't ask.
-- **Owners:** the app whose token first publishes a package owns it. Only that token can publish more versions or move its tags; any token can install.
+- **Owners:** the app whose token first publishes a package owns it. Only that token can publish more versions or move its tags; any token, install token or nook login can install.
 - **Published is final:** a version can't be republished, unpublished or changed, as on npmjs.org.
 
 Install it from the nook store and set `NPM_SCOPES` to the scopes you'll publish, like `@sparkstone`. The source lives here in `packages/registry`; a change to `VERSION` on main releases it as `registry-vX.Y.Z`. It also holds container images (below).
@@ -40,7 +42,7 @@ In the package's `package.json`, `"publishConfig": {"registry": "https://npm.exa
     NOOK_TOKEN: ${{ secrets.NOOK_TOKEN }}
 ```
 
-On your own machine, export a token as `NOOK_TOKEN` (make one on the dashboard's **Deploy** page), or put it in `~/.npmrc` instead. If pnpm's `minimumReleaseAge` is set, it holds back new versions; to take your own packages as soon as they're out, add `minimumReleaseAgeExclude: ["@sparkstone/*"]` to `pnpm-workspace.yaml`.
+On your own machine, or in a project that only installs, make an install token in the viewer (open the registry's address and log in with nook) and export it as `NOOK_TOKEN`, or put it in `~/.npmrc` instead. If pnpm's `minimumReleaseAge` is set, it holds back new versions; to take your own packages as soon as they're out, add `minimumReleaseAgeExclude: ["@sparkstone/*"]` to `pnpm-workspace.yaml`.
 
 ## Container images
 
@@ -70,6 +72,8 @@ The parts of the npm registry API that `npm` and `pnpm` use to install and publi
 | `GET`, `PUT`, `DELETE /-/package/@scope%2fname/dist-tags[/TAG]` | `npm dist-tag ls`, `add`, `rm`; `latest` can move but not go |
 | `GET /-/whoami` | the app the token belongs to (`npm whoami`) |
 | `GET /-/ping` | health, without a token |
+| `GET /`, `/-/web/...` | the viewer, for a nook login (or any token) in a browser |
+| `POST /-/web/tokens`, `/-/web/tokens/ID/revoke` | make or revoke an install token, logged in, from the viewer |
 | `/v2/...` | the OCI distribution API: blobs (chunked, monolithic and mounted uploads, range reads), manifests and indexes by tag or digest, `tags/list`, deleting manifests |
 
 ## Settings
@@ -84,7 +88,7 @@ The parts of the npm registry API that `npm` and `pnpm` use to install and publi
 
 ## Data
 
-`$HOME/data/npm/packages/@scope/name/`: `package.json` (the versions as published, the tags and the owner) and the `.tgz` files, all 0600 in 0700 folders. Images are in `$HOME/data/npm/oci/`: `blobs/sha256/` (layers, configs and manifests), `repos/NAME/repo.json` (owner, tags, manifests) and `uploads/` (pushes in progress, dropped after a day). Back it up; nothing here is kept anywhere else. Image layers are large: if a backup shouldn't carry them, leave `data/npm/oci` out with `backup.skip`.
+`$HOME/data/npm/packages/@scope/name/`: `package.json` (the versions as published, the tags and the owner) and the `.tgz` files, all 0600 in 0700 folders. Install tokens are in `$HOME/data/npm/tokens.json`. Images are in `$HOME/data/npm/oci/`: `blobs/sha256/` (layers, configs and manifests), `repos/NAME/repo.json` (owner, tags, manifests) and `uploads/` (pushes in progress, dropped after a day). Back it up; nothing here is kept anywhere else. Image layers are large: if a backup shouldn't carry them, leave `data/npm/oci` out with `backup.skip`.
 
 ## Development
 
