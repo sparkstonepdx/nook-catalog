@@ -141,7 +141,9 @@ func (s *server) web(w http.ResponseWriter, r *http.Request, p, user, reader str
 		latest := d.DistTags["latest"]
 		page["Name"], page["Owner"], page["Latest"], page["Versions"] = d.Name, d.Owner, latest, versions
 		page["Description"], _ = manifestField(d, latest, "description")
-		page["Readme"], _ = manifestField(d, latest, "readme")
+		if readme, _ := manifestField(d, latest, "readme"); strings.TrimSpace(readme) != "" {
+			page["Readme"] = renderMarkdown(readme)
+		}
 		page["Scope"] = scopeOf(d.Name)
 		tpl = "package"
 	case strings.HasPrefix(p, "/image/"):
@@ -259,7 +261,12 @@ button{font:inherit;padding:.4rem .9rem;border-radius:8px;border:1px solid var(-
 input{font:inherit;padding:.5rem .75rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px}
 .new{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.75rem 1rem;margin:.75rem 0}.new pre{margin:.5rem 0 0;white-space:pre-wrap;word-break:break-all}
 .bad{color:light-dark(#a1281c,#f19a8f)}form{margin:0}
-pre.readme{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:.95rem}.empty{color:var(--soft)}.tag{color:var(--soft);font-size:.875rem}
+.readme{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.25rem 1rem;overflow-wrap:anywhere}
+.readme h1,.readme h2,.readme h3,.readme h4,.readme h5,.readme h6{margin:1.25rem 0 .5rem;line-height:1.25}.readme h1{font-size:1.5rem}.readme h2{font-size:1.25rem}.readme h3{font-size:1.1rem}.readme h4,.readme h5,.readme h6{font-size:1rem}
+.readme pre{background:var(--bg);margin:.75rem 0}.readme :not(pre)>code{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 .25rem}
+.readme blockquote{margin:.75rem 0;padding:0 1rem;border-left:3px solid var(--line);color:var(--soft)}.readme hr{border:0;border-top:1px solid var(--line);margin:1.25rem 0}
+.readme .table{overflow-x:auto}.readme table{border-collapse:collapse;margin:.75rem 0}.readme th,.readme td{border:1px solid var(--line);padding:.35rem .6rem;text-align:left}
+.readme li+li{margin-top:.25rem}.empty{color:var(--soft)}.tag{color:var(--soft);font-size:.875rem}
 </style>
 <main>{{end}}
 
@@ -307,7 +314,7 @@ pre.readme{white-space:pre-wrap;word-break:break-word;font:inherit;font-size:.95
 <ul class="list">{{range .Versions}}
 <li><div class="row"><span class="mono">{{.Version}}</span>{{if .Tags}}<span class="tag">{{.Tags}}</span>{{end}}</div><small>{{date .Published}}</small></li>
 {{end}}</ul>
-{{if .Readme}}<h2>Readme</h2><pre class="readme">{{.Readme}}</pre>{{end}}
+{{if .Readme}}<h2>Readme</h2><div class="readme">{{.Readme}}</div>{{end}}
 {{template "install" .}}
 </main></html>{{end}}
 
