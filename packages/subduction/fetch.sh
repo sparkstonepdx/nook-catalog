@@ -3,10 +3,10 @@
 # Run by the packages workflow before `go build`. pin.sh changes the four values below (the "subduction nightly"
 # workflow runs it).
 set -eu
-TAG="v0.22.0-nightly.2026-11-25"
-VER="0.22.0"
-SUM_AMD64="34701cf84fcb92c85672505f89834b46d687b2b67476b2151db1e9f41639c2d2"
-SUM_ARM64="743c75d2455fe2606e145a1babe37596eba04e7f2c42c8a88caedc225073c9ba"
+TAG="v0.23.0-nightly.2026-12-03"
+VER="0.23.0"
+SUM_AMD64="5c68ed01c6a534b69f35645977f205250d3dbef627984f68ae4d35f29b392258"
+SUM_ARM64="1d3bae61f738e256f589b30792476dc9ff8c4a4567ac271c2cdf85319cd30f91"
 case "$1" in
   amd64) asset="subduction-linux-x86_64-$VER"; sum="$SUM_AMD64" ;;
   arm64) asset="subduction-linux-aarch64-$VER"; sum="$SUM_ARM64" ;;
