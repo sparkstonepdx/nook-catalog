@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -244,5 +245,19 @@ echo "Job build completed with result: Succeeded"
 	}
 	if entries, _ := os.ReadDir(filepath.Join(data, "slots")); len(entries) != 0 {
 		t.Fatalf("job folders should be removed after each job: %d left", len(entries))
+	}
+}
+
+// The runner is .NET: with nook's 2 GiB file limit, W^X's memfd kills it at startup unless it's off.
+func TestJobEnvWithoutWXorX(t *testing.T) {
+	s := &supervisor{cfg: config{Data: t.TempDir()}}
+	env := s.jobEnv()
+	if !slices.Contains(env, "DOTNET_EnableWriteXorExecute=0") {
+		t.Fatalf("job env: %v", env)
+	}
+	for _, e := range env {
+		if strings.HasPrefix(e, "GITHUB_TOKEN=") {
+			t.Fatalf("token in job env: %v", env)
+		}
 	}
 }

@@ -169,6 +169,10 @@ func (s *supervisor) jobEnv() []string {
 		"PATH=/usr/local/bin:/usr/bin:/bin",
 		"RUNNER_TOOL_CACHE=" + filepath.Join(s.cfg.Data, "toolcache"), // shared, so setup-node and friends download once
 		"DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1",                     // the runner without libicu
+		// .NET's W^X double mapping sizes a memfd up to 2 TiB at startup; nook's units cap a file at 2 GiB
+		// (LimitFSIZE), and a runtime that doesn't clamp to that dies with SIGXFSZ ("File size limit exceeded",
+		// exit 153) before the runner says anything. Without it the JIT writes code pages directly.
+		"DOTNET_EnableWriteXorExecute=0",
 	}
 	for _, k := range keep {
 		if v, ok := os.LookupEnv(k); ok {
