@@ -8,6 +8,7 @@
   "site": "runners",
   "health": "/health",
   "memory": "6G",
+  "tasks": "4096",
   "cpu": "200%",
   "binary": "runners",
   "listen": "any",
