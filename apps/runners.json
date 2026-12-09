@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "Runners",
-  "description": "GitHub Actions runners for an organization or a repository, each taking one job in a fresh folder. For your own repositories: no Docker, no root. Installs a C toolchain and unzip on the server for jobs to use; all jobs share the app's memory limit, so give big builds (an Android app takes about 4 GB) fewer jobs at once or more memory.",
+  "description": "GitHub Actions runners for an organization or a repository, each taking one job in a fresh folder. For your own repositories. Jobs bring their own tools with container: image, on the server's Docker, which is root on the server: nook only lets runners use it if you agree at install. Jobs outside containers share the app's memory limit, so give big builds (an Android app takes about 4 GB) fewer jobs at once or more memory.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/runners",
   "license": "MIT",
   "kind": "service",
@@ -12,7 +12,8 @@
   "cpu": "200%",
   "binary": "runners",
   "listen": "any",
-  "serverPackages": ["build-essential", "unzip"],
+  "serverPackages": ["docker.io"],
+  "docker": true,
   "env": [
     { "key": "GITHUB_SCOPE", "desc": "An organization (sparkstonepdx) or a repository (sparkstonepdx/wordbag)", "required": true },
     { "key": "GITHUB_TOKEN", "desc": "Fine-grained token: Self-hosted runners (organization) or Administration (repository), read and write", "required": true, "secret": true },
