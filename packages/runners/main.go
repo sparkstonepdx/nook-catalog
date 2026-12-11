@@ -351,6 +351,10 @@ func main() {
 	if err := s.tools.installCommand(); err != nil {
 		log.Printf("tools: putting nook-tools on jobs' PATH: %v", err)
 	}
+	// what an update changes in the fix-ups (a new wrapper) reaches tools that are already unpacked
+	if _, err := os.Stat(s.tools.root()); err == nil {
+		s.tools.fixUp()
+	}
 	if err := s.tools.add(cfg.Tools); err != nil { // jobs still run; what's missing is in the log and /health
 		log.Printf("tools: %v", err)
 		s.mu.Lock()
