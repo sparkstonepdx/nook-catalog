@@ -1,7 +1,8 @@
 // runners keeps a set of GitHub Actions runners registered for an organization or a repository, each for one job:
 // a runner registers with a just-in-time config, runs one job in a fresh folder, and is replaced. Runs as a nook
 // service, so jobs run as the app's own user in its sandbox: no Docker, no root. Fine for Node, Go, npm, Playwright
-// and the setup-* actions; not for container jobs or apt.
+// and the setup-* actions; build tools from Debian packages are unpacked into its own folder without root (tools.go).
+// Not for container jobs.
 //
 // A self-hosted runner runs whatever a workflow gives it, so use it for your own repositories, not public ones that
 // take pull requests from forks.
@@ -39,7 +40,8 @@ type config struct {
 	Version string // pin actions/runner to a tag, like v2.329.0
 	SHA256  string // the download's checksum, when GitHub's release doesn't list one
 	Data    string
-	Prefix  string // registered names start with this, so leftovers can be found and removed
+	Prefix  string   // registered names start with this, so leftovers can be found and removed
+	Tools   []string // Debian packages every job gets (TOOLS)
 }
 
 func env(k, def string) string {
@@ -74,6 +76,7 @@ func loadConfig() (config, error) {
 	host, _ := os.Hostname()
 	c.Prefix = "nook-" + strings.Split(host, ".")[0] + "-" + env("SITE", "runners") + "-"
 	c.Data = env("RUNNERS_DATA", filepath.Join(env("HOME", "."), "data", "runners"))
+	c.Tools = strings.FieldsFunc(env("TOOLS", ""), func(r rune) bool { return r == ',' || r == ' ' })
 	return c, nil
 }
 
@@ -93,15 +96,16 @@ type slot struct {
 }
 
 type supervisor struct {
-	cfg  config
-	gh   *github
-	mu   sync.Mutex
-	base string // the unpacked runner
-	ver  string
-	err  string
-	slot []*slot
-	ids  map[int]int64 // slot -> registered runner id, removed on shutdown
-	pgid map[int]int
+	cfg   config
+	gh    *github
+	tools tools
+	mu    sync.Mutex
+	base  string // the unpacked runner
+	ver   string
+	err   string
+	slot  []*slot
+	ids   map[int]int64 // slot -> registered runner id, removed on shutdown
+	pgid  map[int]int
 }
 
 func (s *supervisor) set(n int, f func(*slot)) {
@@ -165,15 +169,14 @@ func randomSuffix() string {
 // jobEnv is all a job sees: not GITHUB_TOKEN or anything else the supervisor was given.
 func (s *supervisor) jobEnv() []string {
 	keep := []string{"HOME", "USER", "LANG", "TZ", "SITE", "SITE_HOST", "HOST"}
-	out := []string{
-		"PATH=/usr/local/bin:/usr/bin:/bin",
-		"RUNNER_TOOL_CACHE=" + filepath.Join(s.cfg.Data, "toolcache"), // shared, so setup-node and friends download once
-		"DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1",                     // the runner without libicu
+	out := append(s.tools.env("/usr/local/bin:/usr/bin:/bin"),
+		"RUNNER_TOOL_CACHE="+filepath.Join(s.cfg.Data, "toolcache"), // shared, so setup-node and friends download once
+		"DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1",                   // the runner without libicu
 		// .NET's W^X double mapping sizes a memfd up to 2 TiB at startup; nook's units cap a file at 2 GiB
 		// (LimitFSIZE), and a runtime that doesn't clamp to that dies with SIGXFSZ ("File size limit exceeded",
 		// exit 153) before the runner says anything. Without it the JIT writes code pages directly.
 		"DOTNET_EnableWriteXorExecute=0",
-	}
+	)
 	for _, k := range keep {
 		if v, ok := os.LookupEnv(k); ok {
 			out = append(out, k+"="+v)
@@ -297,8 +300,15 @@ func (s *supervisor) health(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 	log.SetFlags(0)
+	if filepath.Base(os.Args[0]) == "nook-tools" {
+		if err := toolsCommand(os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "nook-tools:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	cfg, cfgErr := loadConfig()
-	s := &supervisor{cfg: cfg, gh: &github{api: env("GITHUB_API", "https://api.github.com"), token: cfg.Token, client: &http.Client{Timeout: time.Minute}}, ids: map[int]int64{}, pgid: map[int]int{}}
+	s := &supervisor{cfg: cfg, gh: &github{api: env("GITHUB_API", "https://api.github.com"), token: cfg.Token, client: &http.Client{Timeout: time.Minute}}, ids: map[int]int64{}, pgid: map[int]int{}, tools: tools{dir: filepath.Join(cfg.Data, "tools")}}
 	for i := 0; i < cfg.Count; i++ {
 		s.slot = append(s.slot, &slot{N: i, State: "starting", Since: time.Now()})
 	}
@@ -329,6 +339,15 @@ func main() {
 			return
 		case <-time.After(5 * time.Minute):
 		}
+	}
+	if err := s.tools.installCommand(); err != nil {
+		log.Printf("tools: putting nook-tools on jobs' PATH: %v", err)
+	}
+	if err := s.tools.add(cfg.Tools); err != nil { // jobs still run; what's missing is in the log and /health
+		log.Printf("tools: %v", err)
+		s.mu.Lock()
+		s.err = "TOOLS: " + err.Error()
+		s.mu.Unlock()
 	}
 	s.removeLeftovers()
 	log.Printf("%d runners for %s, labels %s", cfg.Count, cfg.Scope, strings.Join(cfg.Labels, ","))

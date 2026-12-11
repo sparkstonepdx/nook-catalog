@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "Runners",
-  "description": "GitHub Actions runners for an organization or a repository, each taking one job in a fresh folder. For your own repositories: no Docker, no root. Installs a C toolchain and unzip on the server for jobs to use; all jobs share the app's memory limit, so give big builds (an Android app takes about 4 GB) fewer jobs at once or more memory.",
+  "description": "GitHub Actions runners for an organization or a repository, each taking one job in a fresh folder. For your own repositories: no Docker, no root. Build tools (a compiler, unzip, a JDK) are Debian packages it unpacks into its own folder, from TOOLS or a job's nook-tools add, so nothing is installed on the server. All jobs share the app's memory limit, so give big builds (an Android app takes about 4 GB) fewer jobs at once or more memory.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/runners",
   "license": "MIT",
   "kind": "service",
@@ -12,12 +12,12 @@
   "cpu": "200%",
   "binary": "runners",
   "listen": "any",
-  "serverPackages": ["build-essential", "unzip"],
   "env": [
     { "key": "GITHUB_SCOPE", "desc": "An organization (sparkstonepdx) or a repository (sparkstonepdx/wordbag)", "required": true },
     { "key": "GITHUB_TOKEN", "desc": "Fine-grained token: Self-hosted runners (organization) or Administration (repository), read and write", "required": true, "secret": true },
     { "key": "RUNNERS", "desc": "How many jobs at once, 1 to 16", "default": "2" },
-    { "key": "RUNNER_LABELS", "desc": "Labels besides self-hosted, Linux and the architecture, comma-separated", "default": "nook" }
+    { "key": "RUNNER_LABELS", "desc": "Labels besides self-hosted, Linux and the architecture, comma-separated", "default": "nook" },
+    { "key": "TOOLS", "desc": "Debian packages every job gets, unpacked into the app's folder without root: build-essential unzip openjdk-17-jdk-headless. A job can add more with nook-tools add" }
   ],
   "files": { "run": "#!/bin/sh\nexec ./runners\n" },
   "source": {

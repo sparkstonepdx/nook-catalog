@@ -11,6 +11,7 @@ Install it from the nook store with:
 | `RUNNERS` | how many jobs at once, 1 to 16 (default 2) |
 | `RUNNER_LABELS` | labels besides `self-hosted`, `Linux` and the architecture (default `nook`) |
 | `RUNNER_GROUP` | an organization's runner group id (default 1, Default) |
+| `TOOLS` | Debian packages every job gets, space- or comma-separated: `build-essential unzip openjdk-17-jdk-headless` (see Build tools) |
 
 For more than one organization or repository, install it again under another name. In a workflow:
 
@@ -22,9 +23,26 @@ runs-on: [self-hosted, nook]
 
 Jobs run as the app's own user in nook's sandbox:
 - **Works:** Node, Go, npm, Playwright with its downloaded browsers, the `setup-*` actions, and test servers on ports of their choosing (the app sets `"listen": "any"`; nook 1.22+).
-- **Doesn't work:** no Docker (`container:` jobs, `services:`), no root (`sudo`, `apt-get`).
+- **Doesn't work:** no Docker (`container:` jobs, `services:`), no root (`sudo`, `apt-get install`). Build tools come from Debian packages unpacked without root instead (below).
 - **Shared tool cache:** `RUNNER_TOOL_CACHE` is shared by all of the app's runners, so `setup-node` and friends download a version once.
 - **Fixed ports:** two jobs at once that both want the same fixed port collide; use `RUNNERS=1` for those repositories, or pick ports from the environment.
+
+## Build tools
+
+A compiler, `unzip`, a JDK: Debian packages, downloaded with apt and unpacked into the app's own tools folder (`data/runners/tools/`). Nothing is installed on the server, no root, and jobs stay in nook's sandbox. apt works out what each package needs against what the server already has. Two ways in, both into the same shared folder:
+
+- **`TOOLS`:** packages every job gets, unpacked when the app starts (changing the setting restarts it).
+- **`nook-tools add PACKAGE...`** in a job, for one workflow's own needs:
+
+  ```yaml
+  - run: nook-tools add protobuf-compiler
+  ```
+
+Jobs get the folder on `PATH` (ahead of the server's), `LIBRARY_PATH` and `LD_LIBRARY_PATH`, and `JAVA_HOME` when there's a JDK. The C and C++ compilers are small wrappers that add the folder's headers after the system's (`-idirafter`), so C++'s `#include_next` still works.
+
+Unpacked like this, a package's install scripts don't run, so what they'd do as root is done here where builds notice: the `cc`, `c++` and `cpp` links, links for a JDK's programs, the JDK's config (links into `/etc`), libc's linker script, and the JDK's trust store from the server's CA certificates (so Gradle can download over HTTPS). Something that has to run as a system service (a database for tests) won't work; start it from the job, or use a server package.
+
+Tried on a minimal Ubuntu 24.04 with no compiler, as a non-root user: `build-essential unzip` (57 packages, 315 MB, 7 seconds) compiles and links C with libm, `make` runs; `rustc` builds a Rust program; `openjdk-17-jdk-headless` compiles and runs Java and trusts the server's 146 CAs.
 
 **Only for your own repositories.** A runner runs whatever a workflow gives it, and the app's jobs share one user and its data folder. Don't point it at a public repository that takes pull requests from forks.
 
