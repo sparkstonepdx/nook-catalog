@@ -24,6 +24,7 @@ runs-on: [self-hosted, nook]
 Jobs run as the app's own user in nook's sandbox:
 - **Works:** Node, Go, npm, Playwright with its downloaded browsers, the `setup-*` actions, and test servers on ports of their choosing (the app sets `"listen": "any"`; nook 1.22+).
 - **Doesn't work:** no Docker (`container:` jobs, `services:`), no root (`sudo`, `apt-get install`). Build tools come from Debian packages unpacked without root instead (below).
+- **Its own home:** `HOME` is a folder inside the job's, removed with it, so what a job writes to `~` (`~/.npmrc`, `~/.gitconfig`, `~/setup-pnpm`) never reaches the next job.
 - **Shared tool cache:** `RUNNER_TOOL_CACHE` is shared by all of the app's runners, so `setup-node` and friends download a version once.
 - **Fixed ports:** two jobs at once that both want the same fixed port collide; use `RUNNERS=1` for those repositories, or pick ports from the environment.
 

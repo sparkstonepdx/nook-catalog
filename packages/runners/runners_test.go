@@ -251,7 +251,7 @@ echo "Job build completed with result: Succeeded"
 // The runner is .NET: with nook's 2 GiB file limit, W^X's memfd kills it at startup unless it's off.
 func TestJobEnvWithoutWXorX(t *testing.T) {
 	s := &supervisor{cfg: config{Data: t.TempDir()}}
-	env := s.jobEnv()
+	env := s.jobEnv("/jobs/1/_home")
 	if !slices.Contains(env, "DOTNET_EnableWriteXorExecute=0") {
 		t.Fatalf("job env: %v", env)
 	}
@@ -259,5 +259,24 @@ func TestJobEnvWithoutWXorX(t *testing.T) {
 		if strings.HasPrefix(e, "GITHUB_TOKEN=") {
 			t.Fatalf("token in job env: %v", env)
 		}
+	}
+}
+
+// Each job gets its own HOME, so ~/.npmrc and the like don't carry over to the next job.
+func TestJobEnvHomeIsTheJobs(t *testing.T) {
+	t.Setenv("HOME", "/srv/nook/runners")
+	s := &supervisor{cfg: config{Data: t.TempDir()}}
+	env := s.jobEnv("/jobs/1/_home")
+	homes := 0
+	for _, e := range env {
+		if strings.HasPrefix(e, "HOME=") {
+			homes++
+			if e != "HOME=/jobs/1/_home" {
+				t.Fatalf("job HOME: %s", e)
+			}
+		}
+	}
+	if homes != 1 {
+		t.Fatalf("want one HOME, got %d: %v", homes, env)
 	}
 }

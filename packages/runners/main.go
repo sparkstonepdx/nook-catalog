@@ -167,8 +167,10 @@ func randomSuffix() string {
 }
 
 // jobEnv is all a job sees: not GITHUB_TOKEN or anything else the supervisor was given.
-func (s *supervisor) jobEnv() []string {
-	keep := []string{"HOME", "USER", "LANG", "TZ", "SITE", "SITE_HOST", "HOST"}
+// HOME is the job's own folder, so what a job writes there (~/.npmrc, ~/.gitconfig, ~/setup-pnpm) goes with it:
+// a shared HOME let one job's registry login break every later job's installs.
+func (s *supervisor) jobEnv(home string) []string {
+	keep := []string{"USER", "LANG", "TZ", "SITE", "SITE_HOST", "HOST"}
 	out := append(s.tools.env("/usr/local/bin:/usr/bin:/bin"),
 		"RUNNER_TOOL_CACHE="+filepath.Join(s.cfg.Data, "toolcache"), // shared, so setup-node and friends download once
 		"DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1",                   // the runner without libicu
@@ -176,6 +178,7 @@ func (s *supervisor) jobEnv() []string {
 		// (LimitFSIZE), and a runtime that doesn't clamp to that dies with SIGXFSZ ("File size limit exceeded",
 		// exit 153) before the runner says anything. Without it the JIT writes code pages directly.
 		"DOTNET_EnableWriteXorExecute=0",
+		"HOME="+home,
 	)
 	for _, k := range keep {
 		if v, ok := os.LookupEnv(k); ok {
@@ -233,8 +236,13 @@ func (s *supervisor) oneJob(ctx context.Context, n int) error {
 	s.mu.Unlock()
 	s.set(n, func(x *slot) { x.State, x.Name, x.Since = "waiting", name, time.Now() })
 
+	home := filepath.Join(dir, "_home")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		s.gh.remove(s.cfg.Scope, id)
+		return fmt.Errorf("making its home: %v", err)
+	}
 	cmd := exec.Command(filepath.Join(dir, "run.sh"), "--jitconfig", jit)
-	cmd.Dir, cmd.Env = dir, s.jobEnv()
+	cmd.Dir, cmd.Env = dir, s.jobEnv(home)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout
