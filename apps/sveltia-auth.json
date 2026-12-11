@@ -1,0 +1,27 @@
+{
+  "id": "sveltia-auth",
+  "name": "Sveltia CMS sign-in",
+  "description": "Signs people in to Sveltia CMS and Decap CMS with GitHub, so a static site's CMS can edit its GitHub repository: point the site's backend base_url here. A port of Sveltia's own sign-in worker, so the config doesn't change. Tokens only go to the sites you allow.",
+  "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/sveltia-auth",
+  "repo": "https://github.com/sveltia/sveltia-cms-auth",
+  "license": "MIT",
+  "kind": "web",
+  "site": "cms-auth",
+  "health": "/health",
+  "memory": "32M",
+  "binary": "sveltia-auth",
+  "env": [
+    { "key": "GITHUB_CLIENT_ID", "desc": "Your GitHub OAuth app's (or GitHub App's) client ID; its callback URL is https://{site_host}/callback", "required": true },
+    { "key": "GITHUB_CLIENT_SECRET", "desc": "Its client secret", "secret": true, "required": true },
+    { "key": "ALLOWED_DOMAINS", "desc": "Sites that may sign in, comma-separated, * for any part: example.com, *.example.org", "required": true },
+    { "key": "GITHUB_HOSTNAME", "desc": "A GitHub Enterprise Server's hostname", "default": "github.com" },
+    { "key": "GITHUB_ALLOW_WORKFLOW_SCOPE", "desc": "true lets a site ask for the workflow scope, to edit GitHub Actions workflows" }
+  ],
+  "files": { "run": "#!/bin/sh\nexec ./sveltia-auth\n" },
+  "source": {
+    "github": "sparkstonepdx/nook-catalog",
+    "tagPrefix": "sveltia-auth-",
+    "assets": { "amd64": "_linux_amd64\\.tar\\.gz$", "arm64": "_linux_arm64\\.tar\\.gz$" },
+    "format": "tar.gz"
+  }
+}
