@@ -365,7 +365,7 @@ func (t tools) env(path string) []string {
 	return out
 }
 
-// wrap puts small scripts in front of the C and C++ compilers that add the tools folder's headers after the
+// wrap puts small scripts in front of git and the C and C++ compilers that add the tools folder's headers after the
 // system's (-idirafter), so #include <stdlib.h> finds libc6-dev's headers here and C++'s #include_next still works.
 func (t tools) wrap() {
 	dir := filepath.Join(t.dir, "wrap")
@@ -381,6 +381,16 @@ func (t tools) wrap() {
 		script := fmt.Sprintf("#!/bin/sh\nexec %s \"$@\" -idirafter %s -idirafter %s\n", real, filepath.Join(r, "usr", "include", ma), filepath.Join(r, "usr", "include"))
 		os.WriteFile(p, []byte(script), 0o755)
 	}
+	// git looks for its subcommands (submodule, remote-https) and templates in /usr, where Debian's package put them,
+	// not where it was unpacked: tell it.
+	real, p := filepath.Join(r, "usr", "bin", "git"), filepath.Join(dir, "git")
+	if _, err := os.Stat(real); err != nil {
+		os.Remove(p)
+		return
+	}
+	script := fmt.Sprintf("#!/bin/sh\nGIT_EXEC_PATH=%s GIT_TEMPLATE_DIR=%s exec %s \"$@\"\n",
+		filepath.Join(r, "usr", "lib", "git-core"), filepath.Join(r, "usr", "share", "git-core", "templates"), real)
+	os.WriteFile(p, []byte(script), 0o755)
 }
 
 // installCommand puts nook-tools on jobs' PATH: this binary, which acts as the command when called by that name.

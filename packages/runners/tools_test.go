@@ -29,6 +29,7 @@ func TestToolsFixUp(t *testing.T) {
 	}
 	write("usr/bin/gcc", "", 0o755)
 	write("usr/bin/g++", "", 0o755)
+	write("usr/bin/git", "", 0o755)
 	write("usr/lib/"+ma+"/libc_nonshared.a", "", 0o644)
 	write("usr/lib/"+ma+"/libc.so", "/* GNU ld script */\nGROUP ( /lib/"+ma+"/libc.so.6 /usr/lib/"+ma+"/libc_nonshared.a )\n", 0o644)
 	write("etc/java-17/security/java.security", "", 0o644)
@@ -63,6 +64,10 @@ func TestToolsFixUp(t *testing.T) {
 	w, _ := os.ReadFile(filepath.Join(tl.dir, "wrap", "cc"))
 	if !strings.Contains(string(w), "exec "+filepath.Join(r, "usr/bin/cc")+` "$@" -idirafter `+filepath.Join(r, "usr/include", ma)) {
 		t.Errorf("cc wrapper: %s", w)
+	}
+	g, _ := os.ReadFile(filepath.Join(tl.dir, "wrap", "git"))
+	if !strings.Contains(string(g), "GIT_EXEC_PATH="+filepath.Join(r, "usr/lib/git-core")+" ") || !strings.Contains(string(g), "exec "+filepath.Join(r, "usr/bin/git")+` "$@"`) {
+		t.Errorf("git wrapper: %s", g)
 	}
 	env := strings.Join(tl.env("/usr/bin:/bin"), "\n")
 	for _, want := range []string{"PATH=" + filepath.Join(tl.dir, "wrap") + ":", "JAVA_HOME=" + filepath.Join(r, jdk), filepath.Join(r, jdk, "lib"), "NOOK_TOOLS=" + r} {
