@@ -31,6 +31,7 @@ jobs:
             echo "::group::${d}"
             (cd "$d" && test -z "$(gofmt -l .)" && go vet ./... && go test ./...)
             if [ -x "$d/capacitor/test.sh" ]; then "$d/capacitor/test.sh"; fi # the native client's decryption, against the server's vectors
+            if [ -x "$d/test.sh" ]; then "$d/test.sh"; fi # what a package can only test with its pinned parts fetched (sveltia-additions: the real worker on workerd)
             if [ -f "$d/scripts/interop.mjs" ]; then
               (cd "$d/scripts" && npm i --no-audit --no-fund --no-save http_ece@1 web-push@3 >/dev/null && node interop.mjs)
             fi

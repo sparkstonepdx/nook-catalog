@@ -1,2 +1,3 @@
 packages/*/scripts/node_modules/
 packages/*/scripts/package*.json
+packages/*/worker/node_modules/
