@@ -1,0 +1,23 @@
+{
+  "id": "sveltia-additions",
+  "name": "Sveltia CMS Additions",
+  "description": "Team features for Sveltia CMS, self-hosted: users with a username and password and admin, editor and viewer roles, entry locks and who has an entry open, comments on entries, shared credentials, and several sites at /t/<ID>. Sveltia's own worker, unchanged, on Cloudflare's open-source workerd runtime, with its data on this server. Point a site's backend at it with auth_type: additions and base_url, then choose Use Admin Secret in the CMS.",
+  "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/sveltia-additions",
+  "repo": "https://github.com/sveltia/sveltia-cms-additions",
+  "license": "MIT / Apache-2.0",
+  "kind": "web",
+  "site": "cms-additions",
+  "health": "/version",
+  "memory": "256M",
+  "binary": "sveltia-additions",
+  "env": [
+    { "key": "ADMIN_SECRET", "desc": "At least 32 random characters (openssl rand -base64 32); keep it in a password manager. It opens the setup wizard and protects the key stored secrets are encrypted with", "secret": true, "required": true }
+  ],
+  "files": { "run": "#!/bin/sh\nexec ./sveltia-additions\n" },
+  "source": {
+    "github": "sparkstonepdx/nook-catalog",
+    "tagPrefix": "sveltia-additions-",
+    "assets": { "amd64": "_linux_amd64\\.tar\\.gz$", "arm64": "_linux_arm64\\.tar\\.gz$" },
+    "format": "tar.gz"
+  }
+}
