@@ -24,7 +24,7 @@ Short answer, paragraph, multiple choice, checkboxes, dropdown, email, number an
 ## Telling you
 Each optional:
 - **Email:** `NOTIFY_EMAIL` gets each response through the bound email service (Mail relay), from `NOTIFY_FROM`. If the form has an email question, replying answers the person.
-- **Push:** bind Forms to ntfy's notify service and subscribe to the `forms` topic.
+- **Push:** bind Forms to ntfy's notify service and subscribe to the `forms` topic, signed in with your ntfy login.
 
 ## Where it keeps things
 `data/forms/ID/form.json` and `responses.jsonl`, one response a line. In your backups, readable with anything.

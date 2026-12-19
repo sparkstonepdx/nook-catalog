@@ -1,7 +1,7 @@
 {
   "id": "ntfy",
   "name": "ntfy",
-  "description": "Push notifications to phones and desktops over plain HTTP PUT/POST. Also a target for nook's own update alerts.",
+  "description": "Push notifications to phones and desktops over plain HTTP PUT/POST. Private unless you open it: reading and publishing need a login or an app's token.",
   "homepage": "https://ntfy.sh",
   "license": "Apache-2.0 / GPL-2.0",
   "kind": "web",
@@ -16,13 +16,23 @@
       "default": "https://{site_host}"
     },
     {
+      "key": "LOGIN_USER",
+      "desc": "Your own ntfy login, to subscribe in the ntfy app and web page",
+      "default": "admin"
+    },
+    {
+      "key": "LOGIN_PASSWORD",
+      "desc": "Its password. Without one there's no login, and only bound apps can use this server",
+      "secret": true
+    },
+    {
       "key": "NTFY_AUTH_DEFAULT_ACCESS",
-      "desc": "read-write, read-only, write-only or deny-all for anyone without a login",
-      "default": "read-write"
+      "desc": "What anyone without a login may do: deny-all, read-only, write-only or read-write. Anything but deny-all makes every topic public",
+      "default": "deny-all"
     }
   ],
   "files": {
-    "run": "#!/bin/sh\nset -e\nmkdir -p \"$HOME/data/ntfy/attachments\"\nexport NTFY_LISTEN_HTTP=\"127.0.0.1:$PORT\"\nexport NTFY_BEHIND_PROXY=true\nexport NTFY_CACHE_FILE=\"$HOME/data/ntfy/cache.db\"\nexport NTFY_AUTH_FILE=\"$HOME/data/ntfy/auth.db\"\nexport NTFY_ATTACHMENT_CACHE_DIR=\"$HOME/data/ntfy/attachments\"\nexec ./ntfy serve\n",
+    "run": "#!/bin/sh\nset -e\nmkdir -p \"$HOME/data/ntfy/attachments\"\nexport NTFY_LISTEN_HTTP=\"127.0.0.1:$PORT\"\nexport NTFY_BEHIND_PROXY=true\nexport NTFY_CACHE_FILE=\"$HOME/data/ntfy/cache.db\"\nexport NTFY_AUTH_FILE=\"$HOME/data/ntfy/auth.db\"\nexport NTFY_ATTACHMENT_CACHE_DIR=\"$HOME/data/ntfy/attachments\"\nexport NTFY_AUTH_DEFAULT_ACCESS=\"${NTFY_AUTH_DEFAULT_ACCESS:-deny-all}\"\nif [ -n \"${LOGIN_PASSWORD:-}\" ]; then\n  LOGIN_USER=\"${LOGIN_USER:-admin}\"\n  if ./ntfy user list 2>&1 | grep -q \"^user $LOGIN_USER \"; then\n    NTFY_PASSWORD=\"$LOGIN_PASSWORD\" ./ntfy user change-pass \"$LOGIN_USER\" >/dev/null\n  else\n    NTFY_PASSWORD=\"$LOGIN_PASSWORD\" ./ntfy user add --role=admin \"$LOGIN_USER\" >/dev/null\n  fi\nfi\nunset LOGIN_PASSWORD\nexec ./ntfy serve\n",
     "provision.sh": "#!/bin/sh\n# Called by nook when an app is bound to notify: a topic named after the app, and a login (nook-APP) that may only\n# publish to it. Subscribe to the topic in the ntfy app to get what it sends.\nset -eu\nAPP=\"$1\"\nU=\"nook-$APP\"\nexport NTFY_AUTH_FILE=\"$HOME/data/ntfy/auth.db\"\nmkdir -p \"$HOME/data/ntfy\"\nif ! ./ntfy user list 2>&1 | grep -q \"^user $U \"; then\n  NTFY_PASSWORD=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n') ./ntfy user add \"$U\" >/dev/null\nfi\n./ntfy access \"$U\" \"$APP\" write-only >/dev/null\nTOKEN=$(./ntfy token add \"$U\" 2>&1 | grep -o 'tk_[A-Za-z0-9]*' | head -n 1)\nif [ -z \"$TOKEN\" ]; then\n  echo \"ntfy didn't make a token for $U\" >&2\n  exit 1\nfi\necho \"NOTIFY_URL=http://127.0.0.1:$PORT/$APP\"\necho \"NOTIFY_TOKEN=$TOKEN\"\n",
     "deprovision.sh": "#!/bin/sh\n# Called by nook when a notify binding goes: its login and tokens go; the topic's messages stay until they expire.\nset -eu\nexport NTFY_AUTH_FILE=\"$HOME/data/ntfy/auth.db\"\n./ntfy user del \"nook-$1\" >/dev/null 2>&1 || true\n"
   },
