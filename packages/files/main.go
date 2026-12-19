@@ -5,7 +5,8 @@
 //
 // Behind nook's login ({"auth": "nook-login", "open": ["/s/*", "/health"]}): a deploy token arrives as
 // X-Nook-App (never the token itself), a logged-in dashboard user as X-Nook-User. Either may come empty (treat
-// empty as absent). Share links, /s/ID, are open.
+// empty as absent). With "ownTokens", a token that isn't nook's arrives in Authorization, to check as one of this
+// app's download tokens (tokens.go). Share links, /s/ID, are open.
 package main
 
 import (
@@ -45,6 +46,7 @@ type server struct {
 	shares  string // data/shares: <id>.json
 	maxSize int64
 	public  string // https://files.example.com, for the URLs uploads return
+	tokens  *tokenStore
 }
 
 type info struct {
@@ -146,8 +148,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.withCaller(w, r, func(w http.ResponseWriter, r *http.Request, c caller) {
 			s.unshare(w, c, strings.TrimPrefix(p, "/v1/shares/"))
 		})
+	case p == "/v1/tokens" && r.Method == "POST":
+		s.withLogin(w, r, func(user string) { s.makeToken(w, r, user) })
+	case p == "/v1/tokens" && r.Method == "GET":
+		s.withLogin(w, r, func(string) { s.listTokens(w) })
+	case strings.HasPrefix(p, "/v1/tokens/") && r.Method == "DELETE":
+		s.withLogin(w, r, func(user string) { s.revokeToken(w, user, strings.TrimPrefix(p, "/v1/tokens/")) })
 	case p == "/v1/files" && r.Method == "GET":
-		s.withCaller(w, r, s.list)
+		s.withReader(w, r, s.list)
 	case strings.HasPrefix(p, "/v1/files/"):
 		rel, ok := clean(strings.TrimPrefix(p, "/v1/files/"))
 		if !ok {
@@ -183,27 +191,54 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// caller is who nook's login check let in: an app's deploy token (app) or a dashboard user (user).
-type caller struct{ app, user string }
+// caller is who's asking: an app's deploy token (app) or a dashboard user (user), as nook's login check says, or
+// one of this app's download tokens (reader, its label).
+type caller struct{ app, user, reader string }
 
-// can says whether c may read app's files and share them: a user allowed on Files reads every app's, a token
-// only its own app's.
-func (c caller) can(app string) bool { return c.user != "" || c.app == app }
+// can says whether c may read app's files: a user allowed on Files and a download token read every app's, a
+// deploy token only its own app's.
+func (c caller) can(app string) bool { return c.user != "" || c.reader != "" || c.app == app }
 
-func callerOf(r *http.Request) (caller, bool) {
+// callerOf works out who's asking, and answers the request itself (false) when nobody is, or with a wrong token.
+func (s *server) callerOf(w http.ResponseWriter, r *http.Request) (caller, bool) {
 	if u := r.Header.Get("X-Nook-User"); u != "" && len(u) <= 128 && !strings.ContainsAny(u, "\r\n") {
 		return caller{user: u}, true
 	}
 	if a := r.Header.Get("X-Nook-App"); appRE.MatchString(a) {
 		return caller{app: a}, true
 	}
+	label, sent, err := s.tokens.check(r)
+	switch {
+	case !sent:
+		fail(w, 401, "log in with nook, or send a token: Authorization: Bearer $NOOK_TOKEN")
+	case errors.Is(err, errTooMany):
+		fail(w, 429, err.Error())
+	case errors.Is(err, errBadToken):
+		fail(w, 401, err.Error())
+	case err != nil:
+		log.Printf("checking a download token: %v", err)
+		fail(w, 500, "couldn't check the token")
+	default:
+		return caller{reader: label}, true
+	}
 	return caller{}, false
 }
 
+// withReader runs f for anyone who may read: a login, a deploy token or a download token.
+func (s *server) withReader(w http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, caller)) {
+	if c, ok := s.callerOf(w, r); ok {
+		f(w, r, c)
+	}
+}
+
+// withCaller runs f for a login or a deploy token: everything that changes something. A download token doesn't.
 func (s *server) withCaller(w http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, caller)) {
-	c, ok := callerOf(r)
+	c, ok := s.callerOf(w, r)
 	if !ok {
-		fail(w, 401, "log in with nook, or send your app's NOOK_TOKEN: Authorization: Bearer $NOOK_TOKEN")
+		return
+	}
+	if c.reader != "" {
+		fail(w, 403, "a download token only downloads and lists files")
 		return
 	}
 	f(w, r, c)
@@ -411,9 +446,8 @@ func (s *server) download(w http.ResponseWriter, r *http.Request, p string) {
 		http.NotFound(w, r)
 		return
 	}
-	c, ok := callerOf(r)
+	c, ok := s.callerOf(w, r)
 	if !ok {
-		fail(w, 401, "log in with nook, or ask for a share link")
 		return
 	}
 	if !c.can(app) {
@@ -469,7 +503,7 @@ func main() {
 		maxMB = 2047
 	}
 	data := env("FILES_DATA", filepath.Join(env("HOME", "."), "data"))
-	s := &server{root: filepath.Join(data, "files"), meta: filepath.Join(data, "meta"), shares: filepath.Join(data, "shares"), maxSize: int64(maxMB) << 20,
+	s := &server{root: filepath.Join(data, "files"), meta: filepath.Join(data, "meta"), shares: filepath.Join(data, "shares"), maxSize: int64(maxMB) << 20, tokens: newTokenStore(data),
 		public: strings.TrimRight(env("FILES_URL", "https://"+env("SITE_HOST", "localhost")), "/")}
 	os.MkdirAll(s.root, 0o755)
 	addr := "127.0.0.1:" + env("PORT", "8080")

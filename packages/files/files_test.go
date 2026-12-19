@@ -13,7 +13,7 @@ import (
 
 func newTest(t *testing.T) *server {
 	d := t.TempDir()
-	return &server{root: d + "/files", meta: d + "/meta", shares: d + "/shares", maxSize: 1 << 20, public: "https://files.example.com"}
+	return &server{root: d + "/files", meta: d + "/meta", shares: d + "/shares", maxSize: 1 << 20, public: "https://files.example.com", tokens: newTokenStore(d)}
 }
 
 func do(s *server, method, path, app, body string) *httptest.ResponseRecorder {
