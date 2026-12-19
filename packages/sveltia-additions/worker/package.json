@@ -1,0 +1,13 @@
+{
+  "name": "sveltia-additions-worker",
+  "private": true,
+  "description": "Pins the Sveltia CMS Additions worker and the bundler that fetch.sh builds bin/worker.js with",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "@sveltia/cms-additions": "1.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

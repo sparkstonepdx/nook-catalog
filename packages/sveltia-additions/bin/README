@@ -1,0 +1,3 @@
+The release build puts two files here (fetch.sh) and embeds them: workerd.gz, the workerd runtime for one architecture
+as Cloudflare released it, checked against its pinned sha256, and worker.js, @sveltia/cms-additions bundled from
+worker/package-lock.json. Without them the program builds and its own tests run, but it won't start a server.
