@@ -1,7 +1,7 @@
 {
   "id": "files",
   "name": "Files",
-  "description": "File storage for your apps: CI uploads APKs, installers and release downloads with NOOK_TOKEN, people with a nook login or one of its download tokens download, public files have a link for anyone, and share links let anyone else in until they expire.",
+  "description": "File storage for your apps: CI uploads APKs, installers and release downloads with NOOK_TOKEN, or with a token made here for a project that has no nook app, people with a nook login download, public files have a link for anyone, and share links let anyone else in until they expire.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/files",
   "license": "MIT",
   "kind": "web",

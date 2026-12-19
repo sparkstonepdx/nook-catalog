@@ -6,7 +6,7 @@
 // Behind nook's login ({"auth": "nook-login", "open": ["/s/*", "/health"]}): a deploy token arrives as
 // X-Nook-App (never the token itself), a logged-in dashboard user as X-Nook-User. Either may come empty (treat
 // empty as absent). With "ownTokens", a token that isn't nook's arrives in Authorization, to check as one of this
-// app's download tokens (tokens.go). Share links, /s/ID, are open.
+// app's own tokens (tokens.go). Share links, /s/ID, are open.
 package main
 
 import (
@@ -155,7 +155,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, "/v1/tokens/") && r.Method == "DELETE":
 		s.withLogin(w, r, func(user string) { s.revokeToken(w, user, strings.TrimPrefix(p, "/v1/tokens/")) })
 	case p == "/v1/files" && r.Method == "GET":
-		s.withReader(w, r, s.list)
+		s.withCaller(w, r, s.list)
 	case strings.HasPrefix(p, "/v1/files/"):
 		rel, ok := clean(strings.TrimPrefix(p, "/v1/files/"))
 		if !ok {
@@ -191,13 +191,13 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// caller is who's asking: an app's deploy token (app) or a dashboard user (user), as nook's login check says, or
-// one of this app's download tokens (reader, its label).
-type caller struct{ app, user, reader string }
+// caller is who's asking: an app's deploy token, as nook's login check says, or one of this app's own tokens
+// for that folder (app either way), or a dashboard user (user).
+type caller struct{ app, user string }
 
-// can says whether c may read app's files: a user allowed on Files and a download token read every app's, a
-// deploy token only its own app's.
-func (c caller) can(app string) bool { return c.user != "" || c.reader != "" || c.app == app }
+// can says whether c may read app's files and share them: a user allowed on Files reads every app's, a token
+// only its own app's.
+func (c caller) can(app string) bool { return c.user != "" || c.app == app }
 
 // callerOf works out who's asking, and answers the request itself (false) when nobody is, or with a wrong token.
 func (s *server) callerOf(w http.ResponseWriter, r *http.Request) (caller, bool) {
@@ -207,7 +207,7 @@ func (s *server) callerOf(w http.ResponseWriter, r *http.Request) (caller, bool)
 	if a := r.Header.Get("X-Nook-App"); appRE.MatchString(a) {
 		return caller{app: a}, true
 	}
-	label, sent, err := s.tokens.check(r)
+	folder, sent, err := s.tokens.check(r)
 	switch {
 	case !sent:
 		fail(w, 401, "log in with nook, or send a token: Authorization: Bearer $NOOK_TOKEN")
@@ -216,42 +216,31 @@ func (s *server) callerOf(w http.ResponseWriter, r *http.Request) (caller, bool)
 	case errors.Is(err, errBadToken):
 		fail(w, 401, err.Error())
 	case err != nil:
-		log.Printf("checking a download token: %v", err)
+		log.Printf("checking a token: %v", err)
 		fail(w, 500, "couldn't check the token")
 	default:
-		return caller{reader: label}, true
+		return caller{app: folder}, true
 	}
 	return caller{}, false
 }
 
-// withReader runs f for anyone who may read: a login, a deploy token or a download token.
-func (s *server) withReader(w http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, caller)) {
+func (s *server) withCaller(w http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, caller)) {
 	if c, ok := s.callerOf(w, r); ok {
 		f(w, r, c)
 	}
 }
 
-// withCaller runs f for a login or a deploy token: everything that changes something. A download token doesn't.
-func (s *server) withCaller(w http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, caller)) {
+// withApp runs f for requests with a token, an app's or one of this app's own: changing files is CI's job.
+func (s *server) withApp(w http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, string)) {
 	c, ok := s.callerOf(w, r)
 	if !ok {
 		return
 	}
-	if c.reader != "" {
-		fail(w, 403, "a download token only downloads and lists files")
+	if c.app == "" {
+		fail(w, 401, "send a token: Authorization: Bearer $NOOK_TOKEN")
 		return
 	}
-	f(w, r, c)
-}
-
-// withApp runs f for requests with a deploy token, which sets X-Nook-App: changing files is CI's job.
-func (s *server) withApp(w http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, string)) {
-	app := r.Header.Get("X-Nook-App")
-	if !appRE.MatchString(app) {
-		fail(w, 401, "send your app's NOOK_TOKEN: Authorization: Bearer $NOOK_TOKEN")
-		return
-	}
-	f(w, r, app)
+	f(w, r, c.app)
 }
 
 // PUT /v1/files/PATH: the body is the file. ?alias=NAME also puts it at NAME in the same folder (a stable
