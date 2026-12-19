@@ -4,7 +4,7 @@ Forms for static sites on nook, with Netlify's markup, so a site moves between N
 
 ## Using it
 1. Install Formlify from the store.
-2. In your site's `nook.json`, ask for it: `{"needs": ["formlify"]}`. Grant it on nook's Services page. For pushes, install ntfy and bind Formlify to its notify service, then subscribe to the `formlify` topic in the ntfy app.
+2. In your site's `nook.json`, ask for it: `{"needs": ["formlify"]}`. Grant it on nook's Services page. For pushes, install ntfy and bind Formlify to its notify service, then subscribe to the `formlify` topic in the ntfy app, signed in with your ntfy login.
 3. Mark your forms as you would for Netlify, and deploy:
    ```html
    <form name="contact" method="POST" netlify netlify-honeypot="bot-field" action="/thanks/">
