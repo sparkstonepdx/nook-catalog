@@ -6,10 +6,13 @@ export type Image = { path: string; sha256?: string; alt?: string; width?: numbe
 export type App = {
   id: string; name: string; description: string; homepage?: string; repo?: string; license?: string; version: string;
   icon?: Image; screenshots?: Image[];
-  kind?: string; versions?: string[]; needs?: string[]; provides?: Record<string, { desc?: string }>; ports?: number[]; env?: EnvField[]; memory?: string; artifacts: Record<string, { url: string }>;
+  kind?: string; versions?: string[]; needs?: string[]; provides?: Record<string, { desc?: string }>; ports?: (number | `${number}/udp`)[]; nook?: string; env?: EnvField[]; memory?: string; artifacts: Record<string, { url: string }>;
 };
 
-export const apps: App[] = [...(index.apps as App[])].sort((a, b) => a.name.localeCompare(b.name));
+// An entry that needs a certain nook is published as a listing, with the entry itself under "full".
+type PublishedApp = App & { full?: App };
+
+export const apps: App[] = (index.apps as PublishedApp[]).map((app) => app.full ?? app).sort((a, b) => a.name.localeCompare(b.name));
 export const generated: string = index.generated;
 // Which catalog this is. The official one installs straight away; any other repo built from this
 // template is added on the server first, under its own key.
