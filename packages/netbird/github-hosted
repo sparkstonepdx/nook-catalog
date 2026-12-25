@@ -1,0 +1,1 @@
+This package is built on GitHub's own runner (.github/workflows/packages.yml): it needs more than 2 GB of memory.
