@@ -2,6 +2,9 @@
 # package whose VERSION has no release yet is built for linux amd64 and arm64 and released as <name>-<version>
 # (push-v0.1.0); then the catalog workflow runs, and catalog-build finds it by its tag prefix ("source": {"github":
 # "sparkstonepdx/nook-catalog", "tagPrefix": "push-"}).
+#
+# A package with a github-hosted file is tested and built on GitHub's runner instead, in a job of its own: its build needs
+# more memory than our own runners have (netbird).
 name: packages
 on:
   push:
@@ -15,7 +18,18 @@ permissions:
   actions: write
 jobs:
   packages:
-    runs-on: ${{ vars.RUNNER || 'ubuntu-24.04' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - packages: ordinary
+            runner: ${{ vars.RUNNER || 'ubuntu-24.04' }}
+          - packages: github-hosted
+            runner: ubuntu-24.04
+    name: packages (${{ matrix.packages }})
+    runs-on: ${{ matrix.runner }}
+    env:
+      PACKAGES: ${{ matrix.packages }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -28,6 +42,8 @@ jobs:
         run: |
           set -euo pipefail
           for d in packages/*/; do
+            if [ -e "${d}github-hosted" ]; then kind=github-hosted; else kind=ordinary; fi
+            if [ "$kind" != "$PACKAGES" ]; then continue; fi
             echo "::group::${d}"
             (cd "$d" && test -z "$(gofmt -l .)" && go vet ./... && go test ./...)
             if [ -x "$d/capacitor/test.sh" ]; then "$d/capacitor/test.sh"; fi # the native client's decryption, against the server's vectors
@@ -45,6 +61,8 @@ jobs:
           set -euo pipefail
           released=0
           for d in packages/*/; do
+            if [ -e "${d}github-hosted" ]; then kind=github-hosted; else kind=ordinary; fi
+            if [ "$kind" != "$PACKAGES" ]; then continue; fi
             name=$(basename "$d"); version=$(tr -d '[:space:]' < "$d/VERSION"); tag="$name-$version"
             if gh release view "$tag" >/dev/null 2>&1; then echo "$tag: already released"; continue; fi
             mkdir -p "dist/$name"

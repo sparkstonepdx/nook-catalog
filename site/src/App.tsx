@@ -121,6 +121,7 @@ function AppPage(props: { app: CatalogApp }) {
           <Show when={a().license}><dt>License</dt><dd>{a().license}</dd></Show>
           <Show when={a().memory}><dt>Memory</dt><dd>up to {a().memory}</dd></Show>
           <Show when={arches()}><dt>Runs on</dt><dd>{arches()}</dd></Show>
+          <Show when={a().nook}><dt>Needs</dt><dd>nook {a().nook} or newer</dd></Show>
           <Show when={a().ports?.length}><dt>Public ports</dt><dd>{a().ports!.join(", ")}</dd></Show>
         </dl>
       </section>

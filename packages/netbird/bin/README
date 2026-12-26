@@ -1,0 +1,2 @@
+The release build puts NetBird's server here (fetch.sh: netbird-server.gz, for one architecture) and embeds it. Without
+it the program builds and tests, but won't start a server.

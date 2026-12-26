@@ -1,0 +1,91 @@
+diff --git a/combined/cmd/root.go b/combined/cmd/root.go
+index 6c11017..981ec27 100644
+--- a/combined/cmd/root.go
++++ b/combined/cmd/root.go
+@@ -25,6 +25,7 @@ import (
+ 	"go.opentelemetry.io/otel/metric"
+ 	"google.golang.org/grpc"
+ 
++	"github.com/netbirdio/netbird/combined/nook"
+ 	"github.com/netbirdio/netbird/encryption"
+ 	agentnetworkpricing "github.com/netbirdio/netbird/management/internals/modules/agentnetwork/pricing"
+ 	accesslogsmanager "github.com/netbirdio/netbird/management/internals/modules/reverseproxy/accesslogs/manager"
+@@ -420,6 +421,10 @@ func setupServerHooks(servers *serverInstances, cfg *CombinedConfig) {
+ 					log.Infof("Signal server registered on port %s", cfg.Server.ListenAddress)
+ 				}
+ 
++				if err := nook.CreateAdmin(s.APIHandler()); err != nil {
++					log.Fatalf("creating the admin: %v", err)
++				}
++
+ 				s.SetHandlerFunc(createCombinedHandler(grpcSrv, s.APIHandler(), s.IDPHandler(), servers.relaySrv, servers.metricsServer.Meter, cfg))
+ 				if servers.relaySrv != nil {
+ 					log.Infof("Relay WebSocket handler added (path: /relay)")
+@@ -436,19 +441,6 @@ func startServers(wg *sync.WaitGroup, srv *relayServer.Server, httpHealthcheck *
+ 		log.Infof("Relay WebSocket multiplexed on management port (no separate relay listener)")
+ 	}
+ 
+-	wg.Go(func() {
+-		log.Infof("running metrics server: %s%s", metricsServer.Addr, metricsServer.Endpoint)
+-		if err := metricsServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+-			log.Fatalf("failed to start metrics server: %v", err)
+-		}
+-	})
+-
+-	wg.Go(func() {
+-		if err := httpHealthcheck.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+-			log.Fatalf("failed to start healthcheck server: %v", err)
+-		}
+-	})
+-
+ 	if stunServer != nil {
+ 		wg.Go(func() {
+ 			if err := stunServer.Listen(); err != nil {
+@@ -622,6 +614,8 @@ func createManagementServer(cfg *CombinedConfig, mgmtConfig *nbconfig.Config, tl
+ 			DisableGeoliteUpdate:    mgmt.DisableGeoliteUpdate,
+ 			// Always enable user deletion from IDP in combined server (embedded IdP is always enabled)
+ 			UserDeleteFromIDPEnabled: true,
++
++			DisableLegacyManagementPort: true,
+ 		},
+ 	)
+ 
+@@ -632,6 +626,11 @@ func createManagementServer(cfg *CombinedConfig, mgmtConfig *nbconfig.Config, tl
+ func createCombinedHandler(grpcServer *grpc.Server, httpHandler, idpHandler http.Handler, relaySrv *relayServer.Server, meter metric.Meter, cfg *CombinedConfig) http.Handler {
+ 	wsProxy := wsproxyserver.New(grpcServer, wsproxyserver.WithOTelMeter(meter))
+ 
++	dashboard, err := nook.Dashboard(nook.DashboardFiles, cfg.Server.ExposedAddress)
++	if err != nil {
++		log.Fatalf("reading the dashboard: %v", err)
++	}
++
+ 	var relayAcceptFn func(conn listener.Conn)
+ 	if relaySrv != nil {
+ 		relayAcceptFn = relaySrv.RelayAccept()
+@@ -668,9 +667,11 @@ func createCombinedHandler(grpcServer *grpc.Server, httpHandler, idpHandler http
+ 		case idpHandler != nil && strings.HasPrefix(r.URL.Path, "/oauth2"):
+ 			idpHandler.ServeHTTP(w, r)
+ 
+-		// Management HTTP API (default)
+-		default:
++		case strings.HasPrefix(r.URL.Path, "/api/"):
+ 			httpHandler.ServeHTTP(w, r)
++
++		default:
++			dashboard.ServeHTTP(w, r)
+ 		}
+ 	})
+ }
+diff --git a/management/internals/server/server.go b/management/internals/server/server.go
+index 2d1d9e2..641f8b2 100644
+--- a/management/internals/server/server.go
++++ b/management/internals/server/server.go
+@@ -258,7 +258,7 @@ func (s *BaseServer) start(ctx context.Context) (err error) {
+ 			return fmt.Errorf("failed creating TLS listener on port %d: %v", s.mgmtPort, err)
+ 		}
+ 	default:
+-		s.listener, err = net.Listen("tcp", fmt.Sprintf(":%d", s.mgmtPort))
++		s.listener, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.mgmtPort))
+ 		if err != nil {
+ 			return fmt.Errorf("failed creating TCP listener on port %d: %v", s.mgmtPort, err)
+ 		}
