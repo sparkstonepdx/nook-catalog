@@ -84,7 +84,7 @@ function AppIcon(props: { app: CatalogApp; big?: boolean }) {
 }
 
 function Experimental() {
-  return <span class="badge badge-warning" title="New or little tested">Experimental</span>;
+  return <span class="badge badge-warning experimental" title="New or little tested">Experimental</span>;
 }
 
 function Verified() {
