@@ -83,6 +83,10 @@ function AppIcon(props: { app: CatalogApp; big?: boolean }) {
   );
 }
 
+function Experimental() {
+  return <span class="badge badge-warning experimental" title="New or little tested">Experimental</span>;
+}
+
 function Verified() {
   return <Show when={official}><span class="badge badge-success verified" title="In the official nook catalog"><span aria-hidden="true">✓</span> Verified</span></Show>;
 }
@@ -98,7 +102,7 @@ function AppPage(props: { app: CatalogApp }) {
         <AppIcon app={a()} big />
         <div class="app-title">
           <h1>{a().name}</h1>
-          <p class="cmd-line"><Verified /> <span class="mono text-secondary">{a().version}</span></p>
+          <p class="cmd-line"><Verified /> <Show when={a().experimental}><Experimental /></Show> <span class="mono text-secondary">{a().version}</span></p>
         </div>
       </section>
       <p class="lede">{a().description}</p>

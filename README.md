@@ -43,6 +43,7 @@ Anyone can run a community catalog the same way: copy this repo, swap in your ow
 | `apt`, `versions`, `mask`, `provides` | An app from Debian packages instead of a release binary (needs nook#96; this catalog only): `apt.packages` (may use `{version}`), `apt.repo` (a name in `repos.json`), `versions` (majors; each installs as its own app, `postgres-17`), `mask` (the distro's own units, which nook runs itself), and `provides` for a service (with `provision`/`deprovision` scripts in `files`) |
 | `tasks` | Processes and threads the app may run, all together (default 256), set on install like `memory` and `cpu`: `"4096"` for a build runner. nook 1.60+ |
 | `serverPackages` | Distro packages an app with its own binary needs on the server, installed with apt on install and every update and never removed: `["build-essential", "unzip"]`. This catalog only (nook 1.58+; older nook installs the app without them) |
+| `experimental` | `true` for an app that's new or little tested: the store and this catalog's site mark it. Nothing else changes. Remove it once the app has proven itself |
 | `nook` | The oldest nook the entry works on: `"1.64.0"`. Older servers list the app and say which version it needs, or skip it (before 1.64) |
 | `ports` | Public ports the app listens on itself, granted on install: `[25, 993]`, or `"3478/udp"` for UDP (nook 1.64+, so set `nook`) |
 | `grpc` | `true`: gRPC requests reach the app over h2c on the same `$PORT` (nook 1.63+, so set `nook`) |
