@@ -19,15 +19,22 @@ import (
 )
 
 // nookAuth stands in for nook's check with "ownTokens": "Bearer token-APP" becomes X-Nook-App: APP and loses its
-// Authorization, "Bearer user-NAME" a nook login (X-Nook-User), any other Authorization goes on for the registry
+// Authorization, "Bearer user-NAME" a nook login (X-Nook-User), "Bearer nook-SCOPES" a token made on nook's
+// dashboard with those scopes (X-Nook-Token-For and -Scopes), any other Authorization goes on for the registry
 // to check, and nothing at all is a 401.
 func nookAuth(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Header.Del("X-Nook-App")
 		r.Header.Del("X-Nook-User")
+		r.Header.Del("X-Nook-Token-For")
+		r.Header.Del("X-Nook-Token-Scopes")
 		authz := r.Header.Get("Authorization")
 		if user, ok := strings.CutPrefix(authz, "Bearer user-"); ok {
 			r.Header.Set("X-Nook-User", user)
+			r.Header.Del("Authorization")
+		} else if scopes, ok := strings.CutPrefix(authz, "Bearer nook-"); ok {
+			r.Header.Set("X-Nook-Token-For", "all")
+			r.Header.Set("X-Nook-Token-Scopes", scopes)
 			r.Header.Del("Authorization")
 		} else if app, ok := strings.CutPrefix(authz, "Bearer token-"); ok {
 			r.Header.Set("X-Nook-App", app)

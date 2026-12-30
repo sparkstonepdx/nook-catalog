@@ -1,9 +1,10 @@
 {
   "id": "files",
   "name": "Files",
-  "description": "File storage for your apps: CI uploads APKs, installers and release downloads with NOOK_TOKEN, or with a token made here for a project that has no nook app, people with a nook login download, public files have a link for anyone, and share links let anyone else in until they expire.",
+  "description": "Keeps the files your apps give people, like installers and Android apps. Your builds upload them, and anyone with a nook login can download them. Make a file public to give it a link that works for everyone, or share it with a link that stops working on a date you choose.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/files",
   "license": "MIT",
+  "nook": "1.66.0",
   "kind": "web",
   "site": "files",
   "health": "/health",
@@ -11,6 +12,10 @@
   "binary": "files",
   "auth": "nook-login",
   "ownTokens": true,
+  "tokens": {
+    "for": ["app", "name"],
+    "scopes": { "read": "List and download files", "write": "Upload, delete and share files" }
+  },
   "open": ["/p/*", "/s/*", "/health"],
   "env": [
     { "key": "FILES_MAX_MB", "desc": "Largest upload in MB, up to 2047", "default": "2047" },

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -272,22 +271,79 @@ func TestScreenshots(t *testing.T) {
 	}
 }
 
-var secretPattern = regexp.MustCompile(`reports_[0-9a-f]{64}`)
-
-func (f *fixture) makeToken(form string) string {
+// makeToken puts a token in the store, as this app made them before nook did.
+func (f *fixture) makeToken(name, app string, canResolve bool) string {
 	f.Helper()
-	page := f.expect(f.do("POST", "/tokens", form, "X-Nook-User", "adam", "Origin", "https://reports.example.com", "Content-Type", "application/x-www-form-urlencoded"), 200)
-	return "Bearer " + secretPattern.FindString(page)
+	secret := "reports_" + hashOf(name+app)
+	hash := hashOf(secret)
+	tokens, err := f.server.tokens.load()
+	if err == nil {
+		err = f.server.tokens.save(append(tokens, Token{ID: hash[:12], Hash: hash, Name: name, App: app, CanResolve: canResolve, By: "adam", Created: f.clock}))
+	}
+	if err != nil {
+		f.Fatal(err)
+	}
+	return "Bearer " + secret
 }
 
+func TestATokenFromTheDashboardDoesWhatItsScopesSay(t *testing.T) {
+	f := newFixture(t)
+	f.register("kinlog")
+	f.register("wordbag")
+	kinlog := f.send("kinlog", map[string]any{"message": "It broke", "screenshot": dataURL(jpeg)})
+	f.send("wordbag", map[string]any{"message": "It broke"})
+	ask := func(target, scopes, method, path string) *httptest.ResponseRecorder {
+		return f.do(method, path, "", "X-Nook-Token-For", target, "X-Nook-Token-Scopes", scopes)
+	}
+	problem := "/v1/problems/kinlog/" + kinlog
+
+	if list := f.expect(ask("app:kinlog", "read", "GET", "/v1/problems"), 200); !strings.Contains(list, `"app":"kinlog"`) || strings.Contains(list, "wordbag") {
+		t.Fatal(list)
+	}
+	f.expect(ask("app:wordbag", "read resolve", "GET", problem), 403)
+	f.expect(ask("app:wordbag", "read resolve", "POST", problem+"/done"), 403)
+	f.expect(ask("app:kinlog", "read", "POST", problem+"/done"), 403)
+	f.expect(ask("app:kinlog", "read resolve", "GET", "/"), 401)
+	f.expect(ask("app:kinlog", "read resolve", "GET", "/v1/config"), 401)
+	for _, path := range []string{"/v1/problems", problem, "/v1/screenshots/kinlog/" + kinlog + "/0000000000000000"} {
+		f.expect(ask("app:kinlog", "resolve", "GET", path), 403)
+		f.expect(ask("all", "", "GET", path), 403)
+	}
+	for _, target := range []string{"name:kinlog", "app:", "app:../kinlog", "kinlog", "everything"} {
+		f.expect(ask(target, "read resolve", "GET", "/v1/problems"), 403)
+	}
+
+	if list := f.expect(ask("all", "read", "GET", "/v1/problems"), 200); !strings.Contains(list, "wordbag") || !strings.Contains(list, "kinlog") {
+		t.Fatal(list)
+	}
+	if said := f.expect(ask("app:kinlog", "resolve", "POST", problem+"/done"), 204); said != "" {
+		t.Fatal("a token that can't read was sent the problem", said)
+	}
+	f.expect(ask("all", "read resolve", "POST", problem+"/open"), 200)
+}
+
+func TestTheTokensPageOnlyHasOlderTokens(t *testing.T) {
+	f := newFixture(t)
+	tokensPage := func() string { return f.expect(f.do("GET", "/tokens", "", "X-Nook-User", "adam"), 200) }
+	if page := tokensPage(); !strings.Contains(page, "on your nook dashboard") || strings.Contains(page, "Made here before") {
+		t.Fatal(page)
+	}
+	f.makeToken("Claude", "kinlog", false)
+	if page := tokensPage(); !strings.Contains(page, "Made here before") || !strings.Contains(page, "Claude") {
+		t.Fatal(page)
+	}
+	f.expect(f.do("POST", "/tokens", "name=Claude&app=*", "X-Nook-User", "adam", "Origin", "https://reports.example.com", "Content-Type", "application/x-www-form-urlencoded"), 404)
+}
+
+// Tokens from before nook made them keep working.
 func TestATokenDoesWhatItWasMadeForAndNoMore(t *testing.T) {
 	f := newFixture(t)
 	f.register("kinlog")
 	f.register("wordbag")
 	kinlog := f.send("kinlog", map[string]any{"message": "It broke", "screenshot": dataURL(jpeg)})
 	wordbag := f.send("wordbag", map[string]any{"message": "It broke"})
-	reads := f.makeToken("name=Claude&app=kinlog")
-	resolves := f.makeToken("name=Claude&app=*&resolve=1")
+	reads := f.makeToken("Claude", "kinlog", false)
+	resolves := f.makeToken("Claude", "", true)
 	ask := func(token, method, path string) *httptest.ResponseRecorder {
 		return f.do(method, path, "", "Authorization", token)
 	}
@@ -317,8 +373,7 @@ func TestATokenDoesWhatItWasMadeForAndNoMore(t *testing.T) {
 	if strings.Contains(string(stored), strings.TrimPrefix(reads, "Bearer ")) {
 		t.Fatal("the token itself is on disk")
 	}
-	tokens, _ := f.server.tokens.list()
-	f.expect(f.do("POST", "/tokens/"+tokens[1].ID+"/revoke", "", "X-Nook-User", "adam", "Origin", "https://reports.example.com"), 303)
+	f.expect(f.do("POST", "/tokens/"+hashOf(strings.TrimPrefix(reads, "Bearer "))[:12]+"/revoke", "", "X-Nook-User", "adam", "Origin", "https://reports.example.com"), 303)
 	f.expect(ask(reads, "GET", "/v1/problems"), 401)
 	f.expect(ask(resolves, "GET", "/v1/problems"), 200)
 	for wrong := 0; wrong < wrongTokensPerHour; wrong++ {

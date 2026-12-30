@@ -1,8 +1,8 @@
 # files
 
-File storage for the apps on a nook server: APKs, installers, release downloads. CI (or you) uploads with the app's `NOOK_TOKEN`. People with a nook login download. A public file has a link anyone can use, for as long as it stays public, and a share link lets anyone download one file until it expires. Each app has its own folder, `/f/<app>/...`, and only that app's token can change it. A project with no nook app gets a folder with one of this site's own tokens.
+File storage for the apps on a nook server: APKs, installers, release downloads. CI (or you) uploads with the app's `NOOK_TOKEN`. People with a nook login download. A public file has a link anyone can use, for as long as it stays public, and a share link lets anyone download one file until it expires. Each app has its own folder, `/f/<app>/...`, and only that app's token can change it. A project with no nook app gets a folder with a token you make on the dashboard.
 
-Needs nook 1.56 or later: the app asks for nook's login itself (`"auth": "nook-login"`), so its Nook login switch is on from the start, and checks its own tokens (`"ownTokens": true`). Until the dashboard's address is set, only tokens and share links get in.
+Needs nook 1.66 or later: the app asks for nook's login itself (`"auth": "nook-login"`), so its Nook login switch is on from the start, and nook makes its tokens (`"tokens"`). Until the dashboard's address is set, only tokens and share links get in.
 
 ## Upload from CI
 
@@ -40,16 +40,25 @@ curl -fsS -H "Authorization: Bearer $NOOK_TOKEN" -H "Content-Type: application/j
   -d '{"path": "android/kinlog.apk", "hours": 24}' https://files.example.com/v1/shares
 ```
 
-## Tokens of its own
+## Tokens for a laptop or another project
 
-For a laptop, a device or a project that has no nook app, and so no `NOOK_TOKEN`: open the site, log in, and under **Tokens** give one a label and a folder, then **New token**. It's shown once; only its hash is kept. In its folder, `/f/<folder>/...`, it does what an app's deploy token does in the app's own: upload, download, list, share, make public, delete. It can't touch another folder or the tokens. **Revoke** ends one.
+For a laptop, a device or a project that has no nook app, and so no `NOOK_TOKEN`: open **Tokens** on your nook dashboard, choose Files, and make one for an app or for a name you reserve. It works on that folder only, `/f/<name>/...`:
+
+| Scope | |
+|---|---|
+| `read` | list and download, and see the share links |
+| `write` | upload, delete, share and make public |
+
+A token that uploads and nothing else needs only `write`. Revoke it on the dashboard.
 
 ```sh
 curl -fsS -H "Authorization: Bearer $FILES_TOKEN" -T out/almanac.apk \
   "https://files.example.com/v1/files/android/almanac-1.2.0.apk?alias=almanac.apk"
 ```
 
-Everywhere this page says "token", one of these works too. A folder can have the name of an app on the server: the token then works on that app's files, so make those only for people you'd give the app's own token. Ten wrong tokens from one address in ten minutes and that address waits.
+Everywhere this page says "token", one of these works too, if it has the scope.
+
+Before 0.6 this site made its own tokens (`files_...`). They still work, with everything allowed in their folder. The page lists them, with **Revoke**, until the last one is gone. Ten wrong tokens from one address in ten minutes and that address waits.
 
 ## API
 
@@ -64,8 +73,7 @@ Everywhere this page says "token", one of these works too. A folder can have the
 | `GET /v1/shares` | token or login | the live links: a token its app's, a login all of them |
 | `DELETE /v1/shares/ID` | token or login | stops a link |
 | `POST /v1/public` | token or login | JSON `{"path", "public": true}` (plus `"app"` with a login): makes a file public or private. Returns the file with `publicUrl` |
-| `POST /v1/tokens` | login | JSON `{"label", "folder"}`: makes a token for that folder. Returns `token` (this once), `id`, `label`, `folder`, `by`, `created` |
-| `GET /v1/tokens` | login | the tokens: `id`, `label`, `folder`, `by`, `created`, `used` (to the hour) |
+| `GET /v1/tokens` | login | the tokens made here before 0.6: `id`, `label`, `folder`, `by`, `created`, `used` (to the hour) |
 | `DELETE /v1/tokens/ID` | login | revokes one |
 | `GET /p/APP/PATH` | open | a public file; 404 otherwise |
 | `GET /s/ID` | open | the shared file; 410 once the link has expired |
@@ -83,8 +91,8 @@ Everywhere this page says "token", one of these works too. A folder can have the
 | `FILES_MAX_MB` | 2047 | largest upload; 2047 is the most, since nook caps any one file an app writes at 2 GB |
 | `FILES_URL` | `https://{site_host}` | the base of the URLs uploads and shares return |
 
-Files are in `$HOME/data/files`, their checksums in `$HOME/data/meta`, share links in `$HOME/data/shares`, this site's own tokens (their hashes) in `$HOME/data/tokens.json`.
+Files are in `$HOME/data/files`, their checksums in `$HOME/data/meta`, share links in `$HOME/data/shares`, tokens from before 0.6 (their hashes) in `$HOME/data/tokens.json`.
 
 ## Development
 
-`go test ./...` covers upload, alias, downloads with a login, a token and neither, ranges, checksums, per-app lists and deletes, public files (upload, aliases keeping it, who may, private looking missing, delete ending it), share links (making, limits, who may, expiry, stopping), its own tokens (everything one does in its folder, everything it's refused outside it, revoking, wrong tokens per client), the page, refused paths, the size limit, and HTML that downloads instead of running.
+`go test ./...` covers upload, alias, downloads with a login, a token and neither, ranges, checksums, per-app lists and deletes, public files (upload, aliases keeping it, who may, private looking missing, delete ending it), share links (making, limits, who may, expiry, stopping), tokens from the dashboard (what each scope allows, everything refused outside their folder), older tokens (the same, revoking, wrong tokens per client), the page, refused paths, the size limit, and HTML that downloads instead of running.

@@ -1,8 +1,8 @@
 package main
 
-// This app's own tokens, for a script or an assistant to read problems with: made on the Tokens page by someone logged
-// in to nook, for one app or all of them, to read or to mark done as well. data/reports/tokens.json holds only their
-// hashes.
+// Tokens this app made before nook did (the "tokens" in its catalog entry). They still work, and someone logged in to
+// nook can revoke them on the Tokens page; new ones are made on nook's dashboard. data/reports/tokens.json holds only
+// their hashes.
 
 import (
 	"crypto/sha256"
@@ -12,15 +12,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
-)
-
-const (
-	tokenPrefix      = "reports_"
-	tokenRandomBytes = 32
-	tokenNameLimit   = 40
 )
 
 var errNoToken = errors.New("no such token")
@@ -73,20 +66,6 @@ func hashOf(secret string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// create returns the token itself, which can't be read again.
-func (t *tokenStore) create(token Token) (secret string, err error) {
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	tokens, err := t.load()
-	if err != nil {
-		return "", err
-	}
-	secret = tokenPrefix + randomHex(tokenRandomBytes)
-	token.Hash = hashOf(secret)
-	token.ID = token.Hash[:idLength]
-	return secret, t.save(append([]Token{token}, tokens...))
-}
-
 func (t *tokenStore) list() ([]Token, error) {
 	t.mutex.Lock()
 	defer t.mutex.Unlock()
@@ -129,33 +108,14 @@ func (t *tokenStore) revoke(id string) error {
 	return errNoToken
 }
 
-const everyApp = "*"
-
-// tokensPage lists the tokens, and makes one when posted to: that answer is the only time it's shown.
+// tokensPage says where tokens are made now, and lists the ones made here before.
 func (s *server) tokensPage(w http.ResponseWriter, r *http.Request) {
-	page := map[string]any{"Apps": s.store.appNames(), "EveryApp": everyApp, "Host": r.Host, "Secret": ""}
-	if r.Method == http.MethodPost {
-		token := Token{Name: start(oneLine(r.PostFormValue("name")), tokenNameLimit), App: r.PostFormValue("app"),
-			CanResolve: r.PostFormValue("resolve") != "", By: r.Header.Get("X-Nook-User"), Created: s.now().UTC()}
-		if token.Name == "" || (token.App != everyApp && !s.store.hasApp(token.App)) {
-			http.Error(w, "A token needs a name, and an app that's here.", http.StatusBadRequest)
-			return
-		}
-		token.App = strings.TrimPrefix(token.App, everyApp)
-		secret, err := s.tokens.create(token)
-		if err != nil {
-			failPage(w, err)
-			return
-		}
-		page["Secret"], page["Made"] = secret, token
-	}
 	tokens, err := s.tokens.list()
 	if err != nil {
 		failPage(w, err)
 		return
 	}
-	page["Tokens"] = tokens
-	render(w, "tokens.html", page)
+	render(w, "tokens.html", map[string]any{"Host": r.Host, "Tokens": tokens})
 }
 
 func (s *server) revokeToken(w http.ResponseWriter, r *http.Request, id string) {

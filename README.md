@@ -49,6 +49,8 @@ Anyone can run a community catalog the same way: copy this repo, swap in your ow
 | `grpc` | `true`: gRPC requests reach the app over h2c on the same `$PORT` (nook 1.63+, so set `nook`) |
 | `listen` | `"any"`: may listen on ports outside nook's app range, for CI runners (nook 1.22+) |
 | `auth`, `open` | `"auth": "nook-token"` lets in only requests with a deploy token from the server; `"nook-login"` also lets in dashboard users allowed on the app (nook 1.25+); `open` lists paths that skip either (nook 1.20+) |
+| `ownTokens` | `true`, with `auth`: a token that isn't nook's reaches the app in `Authorization`, for the app to check itself (nook 1.56+) |
+| `tokens` | With `auth`: nook makes and checks tokens for the app, on the dashboard: `{"for": ["app", "name", "all"], "scopes": {"read": "List and download files"}}`. The app gets what the token is for and its scopes, in `X-Nook-Token-For` and `X-Nook-Token-Scopes`, and decides what they allow (nook 1.66+, so set `nook`) |
 
 Try a new entry on a server (`nook-admin store install ID`) before relying on it. The health check and rollback guard updates, not first installs.
 

@@ -5,8 +5,9 @@
 //
 // Behind nook's login ({"auth": "nook-login", "open": ["/s/*", "/health"]}): a deploy token arrives as
 // X-Nook-App (never the token itself), a logged-in dashboard user as X-Nook-User. Either may come empty (treat
-// empty as absent). With "ownTokens", a token that isn't nook's arrives in Authorization, to check as one of this
-// app's own tokens (tokens.go). Share links, /s/ID, are open.
+// empty as absent). A token made for this app on nook's dashboard arrives as X-Nook-Token-For (the app or the reserved
+// name whose folder it works on) and X-Nook-Token-Scopes. One this app made before nook did arrives in Authorization
+// (tokens.go). Share links, /s/ID, are open.
 package main
 
 import (
@@ -24,6 +25,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -137,25 +139,25 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, "/p/") && (r.Method == "GET" || r.Method == "HEAD"):
 		s.publicFile(w, r, strings.TrimPrefix(p, "/p/"))
 	case p == "/v1/public" && r.Method == "POST":
-		s.withCaller(w, r, s.setPublic)
+		s.withCaller(w, r, scopeWrite, s.setPublic)
 	case strings.HasPrefix(p, "/s/") && (r.Method == "GET" || r.Method == "HEAD"):
 		s.shared(w, r, strings.TrimPrefix(p, "/s/"))
 	case p == "/v1/shares" && r.Method == "POST":
-		s.withCaller(w, r, s.share)
+		s.withCaller(w, r, scopeWrite, s.share)
 	case p == "/v1/shares" && r.Method == "GET":
-		s.withCaller(w, r, s.listShares)
+		s.withCaller(w, r, scopeRead, s.listShares)
 	case strings.HasPrefix(p, "/v1/shares/") && r.Method == "DELETE":
-		s.withCaller(w, r, func(w http.ResponseWriter, r *http.Request, c caller) {
+		s.withCaller(w, r, scopeWrite, func(w http.ResponseWriter, r *http.Request, c caller) {
 			s.unshare(w, c, strings.TrimPrefix(p, "/v1/shares/"))
 		})
 	case p == "/v1/tokens" && r.Method == "POST":
-		s.withLogin(w, r, func(user string) { s.makeToken(w, r, user) })
+		fail(w, 410, "make tokens on your nook dashboard, under Tokens")
 	case p == "/v1/tokens" && r.Method == "GET":
 		s.withLogin(w, r, func(string) { s.listTokens(w) })
 	case strings.HasPrefix(p, "/v1/tokens/") && r.Method == "DELETE":
 		s.withLogin(w, r, func(user string) { s.revokeToken(w, user, strings.TrimPrefix(p, "/v1/tokens/")) })
 	case p == "/v1/files" && r.Method == "GET":
-		s.withCaller(w, r, s.list)
+		s.withCaller(w, r, scopeRead, s.list)
 	case strings.HasPrefix(p, "/v1/files/"):
 		rel, ok := clean(strings.TrimPrefix(p, "/v1/files/"))
 		if !ok {
@@ -164,10 +166,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		switch r.Method {
 		case "PUT":
-			s.withApp(w, r, func(w http.ResponseWriter, r *http.Request, app string) { s.upload(w, r, app, rel) })
+			s.withApp(w, r, scopeWrite, func(w http.ResponseWriter, r *http.Request, app string) { s.upload(w, r, app, rel) })
 		case "DELETE":
 			// a token deletes its own app's files; a login any app's, named with ?app=
-			s.withCaller(w, r, func(w http.ResponseWriter, r *http.Request, c caller) {
+			s.withCaller(w, r, scopeWrite, func(w http.ResponseWriter, r *http.Request, c caller) {
 				app := c.app
 				if c.user != "" {
 					app = r.URL.Query().Get("app")
@@ -182,7 +184,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				s.remove(w, app, rel, c)
 			})
 		case "GET", "HEAD":
-			s.withApp(w, r, func(w http.ResponseWriter, r *http.Request, app string) { s.stat(w, app, rel) })
+			s.withApp(w, r, scopeRead, func(w http.ResponseWriter, r *http.Request, app string) { s.stat(w, app, rel) })
 		default:
 			fail(w, 405, "PUT to upload, DELETE to remove, GET for its details")
 		}
@@ -191,9 +193,19 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// caller is who's asking: an app's deploy token, as nook's login check says, or one of this app's own tokens
-// for that folder (app either way), or a dashboard user (user).
-type caller struct{ app, user string }
+// What a token made on nook's dashboard can do: the scopes in this app's catalog entry.
+const (
+	scopeRead  = "read"  // list and download
+	scopeWrite = "write" // upload, delete, share and make public
+)
+
+// caller is who's asking: a token for one folder (app), or a dashboard user (user).
+type caller struct {
+	app, user string
+	scopes    []string
+}
+
+func (c caller) may(scope string) bool { return slices.Contains(c.scopes, scope) }
 
 // can says whether c may read app's files and share them: a user allowed on Files reads every app's, a token
 // only its own app's.
@@ -201,11 +213,20 @@ func (c caller) can(app string) bool { return c.user != "" || c.app == app }
 
 // callerOf works out who's asking, and answers the request itself (false) when nobody is, or with a wrong token.
 func (s *server) callerOf(w http.ResponseWriter, r *http.Request) (caller, bool) {
+	everything := []string{scopeRead, scopeWrite}
 	if u := r.Header.Get("X-Nook-User"); u != "" && len(u) <= 128 && !strings.ContainsAny(u, "\r\n") {
-		return caller{user: u}, true
+		return caller{user: u, scopes: everything}, true
 	}
 	if a := r.Header.Get("X-Nook-App"); appRE.MatchString(a) {
-		return caller{app: a}, true
+		return caller{app: a, scopes: everything}, true
+	}
+	if target := r.Header.Get("X-Nook-Token-For"); target != "" {
+		_, folder, _ := strings.Cut(target, ":") // app:NAME or name:NAME
+		if !appRE.MatchString(folder) {
+			fail(w, 403, "that token isn't for one app or name")
+			return caller{}, false
+		}
+		return caller{app: folder, scopes: strings.Fields(r.Header.Get("X-Nook-Token-Scopes"))}, true
 	}
 	folder, sent, err := s.tokens.check(r)
 	switch {
@@ -219,28 +240,33 @@ func (s *server) callerOf(w http.ResponseWriter, r *http.Request) (caller, bool)
 		log.Printf("checking a token: %v", err)
 		fail(w, 500, "couldn't check the token")
 	default:
-		return caller{app: folder}, true
+		return caller{app: folder, scopes: everything}, true
 	}
 	return caller{}, false
 }
 
-func (s *server) withCaller(w http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, caller)) {
-	if c, ok := s.callerOf(w, r); ok {
-		f(w, r, c)
-	}
-}
-
-// withApp runs f for requests with a token, an app's or one of this app's own: changing files is CI's job.
-func (s *server) withApp(w http.ResponseWriter, r *http.Request, f func(http.ResponseWriter, *http.Request, string)) {
+// withCaller runs f for a login, or a token with scope.
+func (s *server) withCaller(w http.ResponseWriter, r *http.Request, scope string, f func(http.ResponseWriter, *http.Request, caller)) {
 	c, ok := s.callerOf(w, r)
 	if !ok {
 		return
 	}
-	if c.app == "" {
-		fail(w, 401, "send a token: Authorization: Bearer $NOOK_TOKEN")
+	if !c.may(scope) {
+		fail(w, 403, "that token doesn't have the "+scope+" scope")
 		return
 	}
-	f(w, r, c.app)
+	f(w, r, c)
+}
+
+// withApp runs f for requests with a token that has scope: changing files is CI's job.
+func (s *server) withApp(w http.ResponseWriter, r *http.Request, scope string, f func(http.ResponseWriter, *http.Request, string)) {
+	s.withCaller(w, r, scope, func(w http.ResponseWriter, r *http.Request, c caller) {
+		if c.app == "" {
+			fail(w, 401, "send a token: Authorization: Bearer $NOOK_TOKEN")
+			return
+		}
+		f(w, r, c.app)
+	})
 }
 
 // PUT /v1/files/PATH: the body is the file. ?alias=NAME also puts it at NAME in the same folder (a stable
@@ -435,15 +461,13 @@ func (s *server) download(w http.ResponseWriter, r *http.Request, p string) {
 		http.NotFound(w, r)
 		return
 	}
-	c, ok := s.callerOf(w, r)
-	if !ok {
-		return
-	}
-	if !c.can(app) {
-		http.NotFound(w, r)
-		return
-	}
-	s.serveFile(w, r, app, rel, "private, max-age=300")
+	s.withCaller(w, r, scopeRead, func(w http.ResponseWriter, r *http.Request, c caller) {
+		if !c.can(app) {
+			http.NotFound(w, r)
+			return
+		}
+		s.serveFile(w, r, app, rel, "private, max-age=300")
+	})
 }
 
 // serveFile sends a file with ranges and its SHA-256. Nothing it serves can run script on this origin.

@@ -1,30 +1,23 @@
 package main
 
-// Files tokens: this app's own, for uploading and downloading from a laptop, a device or a project that has no
-// nook app, so no deploy token. Someone logged in to nook makes one on the page for one folder (/f/FOLDER/...),
-// and there it does what an app's deploy token does in its own folder: upload, download, list, share, delete.
-// nook lets them through to here ("ownTokens" in the catalog entry): a token that isn't nook's arrives in
-// Authorization, as Bearer.
+// Files tokens from before nook made them (the "tokens" in this app's catalog entry). They still work, on their one
+// folder, and someone logged in can list and revoke them; new ones are made on nook's dashboard. nook lets them
+// through to here ("ownTokens" in the catalog entry): a token that isn't nook's arrives in Authorization, as Bearer.
 //
-//	POST   /v1/tokens  {"label": "laptop", "folder": "almanac"}   the token itself is in the answer, once
 //	GET    /v1/tokens
 //	DELETE /v1/tokens/ID
 //
 //	data/tokens.json   each token's id, sha256, label, folder, who made it, when, and when it was last used
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log"
-	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -37,26 +30,19 @@ import (
 )
 
 const (
-	tokenPrefix       = "files_"
-	tokenRandomBytes  = 32
-	tokenIDLength     = 12 // the start of its hash: names it, can't be used
-	wrongTokenLimit   = 10
-	wrongTokenWindow  = 10 * time.Minute
-	tokenRequestBytes = 4096
+	wrongTokenLimit  = 10
+	wrongTokenWindow = 10 * time.Minute
 )
 
 var (
 	filesTokenRE = regexp.MustCompile(`^files_[A-Za-z0-9_-]{43}$`)
-	labelRE      = regexp.MustCompile(`^[A-Za-z0-9 ._@/:-]{1,40}$`)
 
-	errBadToken    = errors.New("that token isn't one of nook's or one of this server's")
-	errTooMany     = errors.New("too many wrong tokens from here: wait a few minutes")
-	errTokenLabel  = errors.New("a label: up to 40 of letters, digits, space . _ @ / : -")
-	errTokenFolder = errors.New("a folder: up to 63 of a-z, 0-9 and -, like an app's name")
+	errBadToken = errors.New("that token isn't one of nook's or one of this server's")
+	errTooMany  = errors.New("too many wrong tokens from here: wait a few minutes")
 )
 
 type filesToken struct {
-	ID      string `json:"id"`
+	ID      string `json:"id"` // the start of its hash: names it, can't be used
 	Hash    string `json:"hash,omitempty"`
 	Label   string `json:"label"`
 	Folder  string `json:"folder"` // whose files it works on, as an app's deploy token works on that app's
@@ -113,31 +99,6 @@ func (t *tokenStore) save(tokens []filesToken) error {
 func hashOf(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
-}
-
-// create makes a token. The token itself is only ever returned here.
-func (t *tokenStore) create(label, folder, by string) (string, filesToken, error) {
-	label = strings.TrimSpace(label)
-	if !labelRE.MatchString(label) {
-		return "", filesToken{}, errTokenLabel
-	}
-	if !appRE.MatchString(folder) {
-		return "", filesToken{}, errTokenFolder
-	}
-	random := make([]byte, tokenRandomBytes)
-	if _, err := rand.Read(random); err != nil {
-		return "", filesToken{}, err
-	}
-	token := tokenPrefix + base64.RawURLEncoding.EncodeToString(random)
-	made := filesToken{Hash: hashOf(token), Label: label, Folder: folder, By: by, Created: time.Now().Unix()}
-	made.ID = made.Hash[:tokenIDLength]
-	t.mutex.Lock()
-	defer t.mutex.Unlock()
-	tokens, err := t.load()
-	if err != nil {
-		return "", filesToken{}, err
-	}
-	return token, made, t.save(append(tokens, made))
 }
 
 func (t *tokenStore) revoke(id string) error {
@@ -231,45 +192,17 @@ func clientAddress(r *http.Request) string {
 	return host
 }
 
-// withLogin runs f for someone logged in to nook: tokens are theirs to make and revoke.
+// withLogin runs f for someone logged in to nook: older tokens are theirs to revoke.
 func (s *server) withLogin(w http.ResponseWriter, r *http.Request, f func(user string)) {
 	c, ok := s.callerOf(w, r)
 	if !ok {
 		return
 	}
 	if c.user == "" {
-		fail(w, 403, "tokens are made by someone logged in to nook, on the Files page")
+		fail(w, 403, "only someone logged in to nook can see and revoke tokens")
 		return
 	}
 	f(c.user)
-}
-
-func (s *server) makeToken(w http.ResponseWriter, r *http.Request, user string) {
-	// JSON only, as for shares: a form on another site can't send it
-	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
-		fail(w, 415, `send JSON: {"label": "laptop", "folder": "almanac"}`)
-		return
-	}
-	var in struct {
-		Label  string `json:"label"`
-		Folder string `json:"folder"`
-	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, tokenRequestBytes)).Decode(&in); err != nil {
-		fail(w, 400, `send JSON: {"label": "laptop", "folder": "almanac"}`)
-		return
-	}
-	token, made, err := s.tokens.create(in.Label, in.Folder, user)
-	if errors.Is(err, errTokenLabel) || errors.Is(err, errTokenFolder) {
-		fail(w, 400, err.Error())
-		return
-	}
-	if err != nil {
-		log.Printf("saving a token: %v", err)
-		fail(w, 500, "couldn't save the token")
-		return
-	}
-	log.Printf("%s made token %s (%s) for %s", user, made.ID, made.Label, made.Folder)
-	writeJSON(w, 201, map[string]any{"token": token, "id": made.ID, "label": made.Label, "folder": made.Folder, "by": made.By, "created": made.Created})
 }
 
 func (s *server) listTokens(w http.ResponseWriter) {

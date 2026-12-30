@@ -1,9 +1,10 @@
 {
   "id": "reports",
   "name": "Reports",
-  "description": "Error reports from every app on this server. When something breaks in an app, whoever is using it can send what happened, and you read it here: repeats grouped into one problem, with screenshots and the versions they came from, kept until you mark them done, and an email or a push for new ones. Make a token to let a script or an assistant read them. Apps get their address from CI with NOOK_TOKEN.",
+  "description": "Shows you what went wrong in your apps. When an app breaks, the person using it can send you what happened. You see each problem once, with how often it happened, screenshots and the app versions it came from. You get an email or a notification when a new problem comes in, and it stays on the list until you mark it done.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/reports",
   "license": "MIT",
+  "nook": "1.66.0",
   "kind": "web",
   "site": "reports",
   "health": "/v1/health",
@@ -12,6 +13,10 @@
   "experimental": true,
   "auth": "nook-login",
   "ownTokens": true,
+  "tokens": {
+    "for": ["app", "all"],
+    "scopes": { "read": "Read problems", "resolve": "Mark problems done, or open them again" }
+  },
   "open": ["/v1/health", "/v1/send/*"],
   "needs": ["email?", "notify?"],
   "env": [

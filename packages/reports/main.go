@@ -3,7 +3,8 @@
 // about new ones, and lists them behind nook's login.
 //
 // Behind nook's login ({"auth": "nook-login", "ownTokens": true}): a build arrives with X-Nook-App, a person with
-// X-Nook-User, and one of this app's own tokens (tokens.go) in Authorization. Only /v1/send/ is open, for people using
+// X-Nook-User, a token made for this app on nook's dashboard with X-Nook-Token-For and X-Nook-Token-Scopes, and one
+// this app made before nook did (tokens.go) in Authorization. Only /v1/send/ is open, for people using
 // the apps, so it's rate-limited and everything it keeps has a limit.
 package main
 

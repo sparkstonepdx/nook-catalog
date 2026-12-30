@@ -5,11 +5,11 @@ Error reports from every app on a [nook](https://github.com/sparkstonepdx/nook) 
 - **Repeats are one problem:** reports from an app with the same message are grouped (numbers in it don't count), with how many there are and which versions they came from.
 - **You hear about news, not repeats:** an email or a push the first time a problem shows up. Mark it done, and it opens again, with another notice, only if it comes back in a version it hadn't been reported from.
 - **Kept until done:** an open problem is never dropped to make room.
-- **Private:** reading reports takes your nook login, or a token you make. Sending them is open, so people using your apps need no account.
+- **Private:** reading reports takes your nook login, or a token you make on the dashboard. Sending them is open, so people using your apps need no account.
 
 ## Setting it up
 
-Needs nook 1.56 or later, for the app's own tokens (`"ownTokens": true`).
+Needs nook 1.66 or later, which makes its tokens (`"tokens"`).
 
 1. Install Reports from the store.
 2. For a push, bind it to ntfy's notify service and subscribe to the `reports` topic, signed in with your ntfy login. For an email, bind Mail relay and set `NOTIFY_EMAIL` and `NOTIFY_FROM`.
@@ -51,7 +51,9 @@ Two things for the app to get right:
 
 ## Reading them from a script
 
-**Tokens**, from the first page, makes one for a script or an assistant. Choose one app or every app, and whether it can only read or also mark problems done. It's shown once, and can be revoked there.
+Open **Tokens** on your nook dashboard, choose Reports, and make one for one app or for every app. The `read` scope reads problems; `resolve` marks them done or opens them again. Revoke it on the dashboard.
+
+Before 0.2 this app made its own tokens (`reports_...`). They still work, and **Tokens** on the first page lists them, to revoke.
 
 ```sh
 curl -H "Authorization: Bearer $REPORTS_TOKEN" https://reports.example.com/v1/problems
@@ -62,7 +64,7 @@ curl -H "Authorization: Bearer $REPORTS_TOKEN" https://reports.example.com/v1/pr
 | `GET /v1/problems` | The open problems it may see, latest first. `?app=APP` for one app's, `?done=1` for the ones marked done |
 | `GET /v1/problems/APP/ID` | One problem with its reports: stack, log, what people said, and a path to each screenshot |
 | `GET /v1/screenshots/APP/ID/NAME` | A screenshot |
-| `POST /v1/problems/APP/ID/done`, or `/open` | Marks it done, or opens it again. Only for a token that can |
+| `POST /v1/problems/APP/ID/done`, or `/open` | Marks it done, or opens it again. Needs `resolve`; answers with the problem if the token has `read` too, and with nothing (204) if not |
 
 An app's own `NOOK_TOKEN` can read that app's problems too. No token can delete, make tokens, or open the pages.
 
@@ -82,4 +84,4 @@ The address a report came from isn't kept.
 
 ## Where it keeps things
 
-`data/reports/APP/PROBLEM.json`, one file a problem, with its screenshots in `PROBLEM.screenshots/` beside it. `data/reports/tokens.json` has the tokens' hashes. In your backups, readable with anything.
+`data/reports/APP/PROBLEM.json`, one file a problem, with its screenshots in `PROBLEM.screenshots/` beside it. `data/reports/tokens.json` has the hashes of tokens from before 0.2. In your backups, readable with anything.

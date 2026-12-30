@@ -3,11 +3,10 @@ package main
 // The viewer: what's here, for people. With {"auth": "nook-login"}, a browser opening the registry's address logs
 // in to nook first and arrives with X-Nook-User; install and deploy tokens can open it too. It only reads.
 //
-//	/                     packages and images, how to install from here, and (logged in) the install tokens
+//	/                     packages and images, how to install from here, and (logged in) older install tokens
 //	/-/web/pkg/NAME       a package: its tags, versions and readme
 //	/-/web/image/NAME     an image: its tags and how to pull them
-//	POST /-/web/tokens               make an install token (logged in), shown once
-//	POST /-/web/tokens/ID/revoke     revoke one (logged in)
+//	POST /-/web/tokens/ID/revoke     revoke one of those (logged in)
 //
 // Forms are only taken from this site's own pages (Origin), and nook's site cookie is SameSite=Lax.
 
@@ -173,16 +172,18 @@ func who(r *http.Request, user, reader string) string {
 	switch {
 	case user != "":
 		return user
+	case reader == dashboardToken:
+		return "an install token"
 	case reader != "":
 		return "install token " + reader
 	}
 	return r.Header.Get("X-Nook-App") + "'s deploy token"
 }
 
-// webTokens makes and revokes install tokens, for someone logged in to nook, from this site's own pages.
+// webTokens revokes older install tokens, for someone logged in to nook, from this site's own pages.
 func (s *server) webTokens(w http.ResponseWriter, r *http.Request, p, user string, page map[string]any) {
 	if user == "" {
-		fail(w, 403, "install tokens are made by someone logged in to nook, in the viewer")
+		fail(w, 403, "only someone logged in to nook can revoke a token")
 		return
 	}
 	if o, err := url.Parse(r.Header.Get("Origin")); err != nil || o.Host == "" || o.Host != r.Host {
@@ -191,13 +192,6 @@ func (s *server) webTokens(w http.ResponseWriter, r *http.Request, p, user strin
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	switch {
-	case p == "/tokens":
-		tok, it, err := s.tokens.create(r.FormValue("label"), user)
-		if err != nil {
-			page["Error"] = err.Error()
-		} else {
-			page["New"], page["NewID"] = tok, it.ID
-		}
 	case strings.HasPrefix(p, "/tokens/") && strings.HasSuffix(p, "/revoke"):
 		id := strings.TrimSuffix(strings.TrimPrefix(p, "/tokens/"), "/revoke")
 		if err := s.tokens.revoke(id); err != nil {
@@ -257,9 +251,6 @@ h1{font-size:1.75rem;line-height:1.2;margin:.25rem 0;word-break:break-word}h2{fo
 .list small{display:block;color:var(--soft)}.mono,pre,code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.875rem}
 pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.75rem 1rem;overflow-x:auto;white-space:pre}
 button{font:inherit;padding:.4rem .9rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;min-height:44px}
-.make{display:flex;gap:.5rem;align-items:end;flex-wrap:wrap;margin-top:.75rem}.make label{display:flex;flex-direction:column;gap:.25rem;flex:1;min-width:12rem}
-input{font:inherit;padding:.5rem .75rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:44px}
-.new{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.75rem 1rem;margin:.75rem 0}.new pre{margin:.5rem 0 0;white-space:pre-wrap;word-break:break-all}
 .bad{color:light-dark(#a1281c,#f19a8f)}form{margin:0}
 .readme{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.25rem 1rem;overflow-wrap:anywhere}
 .readme h1,.readme h2,.readme h3,.readme h4,.readme h5,.readme h6{margin:1.25rem 0 .5rem;line-height:1.25}.readme h1{font-size:1.5rem}.readme h2{font-size:1.25rem}.readme h3{font-size:1.1rem}.readme h4,.readme h5,.readme h6{font-size:1rem}
@@ -273,7 +264,7 @@ input{font:inherit;padding:.5rem .75rem;border-radius:8px;border:1px solid var(-
 {{define "top"}}<header><a class="home" href="/">{{.Host}}</a><small>{{.Who}}</small></header>{{end}}
 
 {{define "install"}}<h2>Installing from here</h2>
-<p class="soft">With a token in <span class="mono">NOOK_TOKEN</span>: an install token from this page, which only installs and pulls, or an app's deploy token, which can publish too.</p>
+<p class="soft">With a token in <span class="mono">NOOK_TOKEN</span>: an install token, which only installs and pulls, or an app's deploy token, which can publish too. Make an install token on your nook dashboard, under Tokens.</p>
 <pre># .npmrc
 {{range .Scopes}}{{.}}:registry={{$.Base}}/
 {{else}}@your-scope:registry={{$.Base}}/
@@ -292,17 +283,14 @@ input{font:inherit;padding:.5rem .75rem;border-radius:8px;border:1px solid var(-
 <li><div class="row"><a class="name" href="/-/web/image/{{.Name}}">{{.Name}}</a><span class="tag">{{len .Tags}} {{plural (len .Tags) "tag" "tags"}}</span></div>
 <small>{{.Owner}}{{if .Tags}} · {{join .Tags ", "}}{{end}}</small></li>
 {{else}}<li class="empty">No images pushed yet.</li>{{end}}</ul>
-{{if .User}}<h2 id="tokens">Install tokens</h2>
-<p class="soft">For a laptop or another project's CI: they install and pull, and publish nothing. Anyone logged in here can make one.</p>
 {{if .Error}}<p class="bad">{{.Error}}</p>{{end}}
 {{if .Revoked}}<p class="soft">Revoked {{.Revoked}}.</p>{{end}}
-{{if .New}}<div class="new"><strong>New token {{.NewID}}</strong>: shown once, this registry keeps only its hash.<pre>{{.New}}</pre></div>{{end}}
-{{if .Tokens}}<ul class="list">{{range .Tokens}}
+{{if .Tokens}}<h2 id="tokens">Older install tokens</h2>
+<p class="soft">These were made here before, and still work until you revoke them.</p>
+<ul class="list">{{range .Tokens}}
 <li><div class="row"><span class="name">{{.Label}}</span><form method="post" action="/-/web/tokens/{{.ID}}/revoke"><button>Revoke</button></form></div>
 <small><span class="mono">{{.ID}}</span> · made by {{.By}} · {{date (unix .Created)}}{{if .Used}} · last used {{date (unix .Used)}}{{end}}</small></li>
 {{end}}</ul>{{end}}
-<form class="make" method="post" action="/-/web/tokens"><label>Label <input name="label" maxlength="40" required placeholder="laptop"></label><button>New install token</button></form>
-{{end}}
 {{template "install" .}}
 </main></html>{{end}}
 

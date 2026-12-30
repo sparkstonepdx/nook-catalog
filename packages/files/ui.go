@@ -39,11 +39,8 @@ func (s *server) home(w http.ResponseWriter, r *http.Request) {
 <section id="links" hidden><h2>Share links</h2><ul class="list" id="link-list"></ul></section>
 <section><h2>All files</h2><p class="hint" id="empty" hidden>Nothing uploaded yet. CI uploads with the app's NOOK_TOKEN: <code>PUT /v1/files/PATH</code>.</p><div id="apps"></div></section>
 <section><h2>Tokens</h2>
-<p class="hint">For a laptop, a device or a project with no nook app: a token works on one folder the way an app's NOOK_TOKEN does on its own. It uploads, downloads, shares and deletes there. Send one as <code>Authorization: Bearer TOKEN</code>.</p>
-<div class="out" id="token-new"></div>
-<ul class="list" id="token-list" hidden></ul>
-<form class="token-form" id="token-form"><input class="input" id="token-label" aria-label="A label for the token" maxlength="40" required placeholder="Label: laptop"><input class="input" id="token-folder" aria-label="The folder the token works on" maxlength="63" required pattern="[a-z0-9][a-z0-9\-]*" placeholder="Folder: almanac"><button class="btn">New token</button></form>
-<div class="out" id="token-error"></div>
+<p class="hint">To upload or download from a laptop, a device or another project, make a token on your nook dashboard, under Tokens. Send it as <code>Authorization: Bearer TOKEN</code>.</p>
+<div id="older-tokens" hidden><p class="hint">These were made here before, and still work until you revoke them. Each one can do everything in its folder.</p><ul class="list" id="token-list"></ul></div>
 </section>
 </main>
 </body>
@@ -185,22 +182,8 @@ async function loadTokens() {
       el("div", { className: "row-main" }, el("span", { textContent: token.label }), el("small", { textContent: "/f/" + token.folder + "/ · " + token.id + " · made by " + token.by + " · " + day(token.created) + lastUsed })),
       revoke);
   }));
-  list.hidden = tokens.length === 0;
+  document.getElementById("older-tokens").hidden = tokens.length === 0;
 }
-
-document.getElementById("token-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const label = document.getElementById("token-label"), folder = document.getElementById("token-folder"), created = document.getElementById("token-new"), error = document.getElementById("token-error");
-  error.replaceChildren();
-  try {
-    const made = await api("POST", "/v1/tokens", { label: label.value, folder: folder.value });
-    created.replaceChildren(el("strong", { textContent: "New token for /f/" + made.folder + "/" }), copyRow(made.token), el("small", { textContent: "Shown once: only its hash is kept here." }));
-    label.value = folder.value = "";
-    loadTokens();
-  } catch (e) {
-    error.replaceChildren(el("small", { className: "error", textContent: e.message }));
-  }
-});
 
 loadTokens().catch(() => {});
 loadFiles().catch((e) => document.getElementById("apps").replaceChildren(el("p", { className: "error", textContent: e.message })));
@@ -221,8 +204,7 @@ a { color: var(--accent); } .who { color: var(--muted); font-size: 14px; }
 .row-main { display: flex; flex-direction: column; min-width: 0; } .row-main > * { overflow-wrap: anywhere; }
 small, .hint { color: var(--muted); font-size: 13px; }
 .share, .copy { display: flex; gap: 8px; } .copy .input { flex: 1; min-width: 0; }
-.token-form { display: grid; gap: 8px; }
-#token-list, #token-new { margin-bottom: 8px; } code { font-size: 13px; }
+code { font-size: 13px; }
 .out:empty { display: none; } .out { display: grid; gap: 4px; }
 .input, .btn { font: inherit; font-size: 14px; min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
 .btn { cursor: pointer; font-weight: 600; } .btn:disabled { opacity: .5; } .btn.subtle { justify-self: start; font-weight: 500; color: var(--muted); }

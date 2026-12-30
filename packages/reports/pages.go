@@ -79,7 +79,7 @@ func (s *server) pages(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		render(w, "problem.html", problem)
-	case r.URL.Path == "/tokens":
+	case r.URL.Path == "/tokens" && r.Method == http.MethodGet:
 		s.tokensPage(w, r)
 	case len(parts) == 3 && parts[0] == "tokens" && parts[2] == "revoke" && r.Method == http.MethodPost:
 		s.revokeToken(w, r, parts[1])
