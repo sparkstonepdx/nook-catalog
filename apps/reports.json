@@ -1,0 +1,28 @@
+{
+  "id": "reports",
+  "name": "Reports",
+  "description": "Error reports from every app on this server. When something breaks in an app, whoever is using it can send what happened, and you read it here: repeats grouped into one problem, with screenshots and the versions they came from, kept until you mark them done, and an email or a push for new ones. Make a token to let a script or an assistant read them. Apps get their address from CI with NOOK_TOKEN.",
+  "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/reports",
+  "license": "MIT",
+  "kind": "web",
+  "site": "reports",
+  "health": "/v1/health",
+  "memory": "64M",
+  "binary": "reports",
+  "experimental": true,
+  "auth": "nook-login",
+  "ownTokens": true,
+  "open": ["/v1/health", "/v1/send/*"],
+  "needs": ["email?", "notify?"],
+  "env": [
+    { "key": "NOTIFY_EMAIL", "desc": "Who gets an email about each new problem (needs the email service, like Mail relay)" },
+    { "key": "NOTIFY_FROM", "desc": "The address those emails come from, on a domain the email service sends for" }
+  ],
+  "files": { "run": "#!/bin/sh\nexec ./reports\n" },
+  "source": {
+    "github": "sparkstonepdx/nook-catalog",
+    "tagPrefix": "reports-",
+    "assets": { "amd64": "_linux_amd64\\.tar\\.gz$", "arm64": "_linux_arm64\\.tar\\.gz$" },
+    "format": "tar.gz"
+  }
+}
