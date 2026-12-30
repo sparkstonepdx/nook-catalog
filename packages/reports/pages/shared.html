@@ -1,0 +1,17 @@
+{{define "head"}}<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<style>
+:root{--ink:#2a2420;--muted:#6f655b;--paper:#fffdf8;--linen:#f5efe6;--line:#e4dccf;--accent:#3a55a0;--bad:#a33a2e;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--ink:#efe8dd;--muted:#b3a899;--paper:#221d19;--linen:#171310;--line:#3a332c;--accent:#9fb2ea;--bad:#ef9a8c}}
+*{box-sizing:border-box} body{margin:0;background:var(--linen);color:var(--ink);font:1.0625rem/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:44rem;margin:0 auto;padding:1.5rem 1rem 4rem} h1{font-size:1.5rem;line-height:1.25;margin:.25rem 0 .5rem;overflow-wrap:anywhere} h2{font-size:1.1rem;margin:1.75rem 0 .5rem}
+a{color:var(--accent)} .muted{color:var(--muted)} .small{font-size:.9rem} p{margin:.25rem 0}
+.card{display:block;background:var(--paper);border:1px solid var(--line);border-radius:.75rem;padding:1rem 1.25rem;margin:0 0 .75rem;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;padding:0 1.25rem;border-radius:.5rem;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.btn.primary,.btn[aria-current]{background:var(--accent);border-color:var(--accent);color:var(--paper)} .btn.danger{color:var(--bad)}
+summary{cursor:pointer;min-height:2.75rem;display:flex;align-items:center;font-weight:600}
+pre{margin:0 0 .5rem;padding:.75rem;background:var(--linen);border-radius:.5rem;font-size:.85rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+blockquote{margin:.5rem 0;padding-left:.75rem;border-left:3px solid var(--accent);white-space:pre-wrap}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.15rem .75rem;margin:.5rem 0;font-size:.9rem} dt{color:var(--muted)} dd{margin:0}
+</style>{{end}}
+{{define "summary"}}<a class="card" href="{{path .}}"><strong>{{.Message}}</strong><p class="small muted">{{.App}} · {{times .Count}} · {{ago .Last}}</p></a>{{end}}

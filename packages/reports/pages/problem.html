@@ -1,0 +1,19 @@
+{{template "head"}}<title>{{.Message}}</title></head><body><main>
+<p><a href="/?app={{.App}}">‹ {{.App}}</a></p>
+<h1>{{.Message}}</h1>
+<p class="muted">{{times .Count}}, first {{ago .First}}, last {{ago .Last}}{{if .Done}} · Done{{end}}</p>
+<p class="small muted">Versions: {{range $index, $build := .Builds}}{{if $index}}, {{end}}{{version $build}}{{end}}</p>
+<div class="row" style="margin:1rem 0">
+{{if .Done}}<form method="post" action="{{path .Summary}}/open"><button class="btn">Open it again</button></form>{{else}}<form method="post" action="{{path .Summary}}/done"><button class="btn primary">Mark done</button></form>{{end}}
+</div>
+<h2>{{if gt .Count (len .Reports)}}The last {{len .Reports}} reports{{else}}{{times .Count}}{{end}}</h2>
+{{range $index, $report := .Reports}}<div class="card">
+<p class="small muted"><time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{ago .At}}</time> · {{version .Build}}</p>
+{{if .Text}}<blockquote>{{.Text}}</blockquote>{{end}}
+{{if ne .Message $.Message}}<p>{{.Message}}</p>{{end}}
+{{if .Details}}<dl>{{range .Details}}<dt>{{.Name}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
+{{if .Stack}}<details{{if not $index}} open{{end}}><summary>Where it broke</summary><pre>{{.Stack}}</pre></details>{{end}}
+{{if .Log}}<details><summary>Log</summary><pre>{{.Log}}</pre></details>{{end}}
+</div>{{end}}
+<details><summary class="muted">Delete</summary><form method="post" action="{{path .Summary}}/delete"><p class="small">Deletes this problem and its reports. It can't be undone.</p><button class="btn danger">Delete {{times .Count}}</button></form></details>
+</main></body></html>
