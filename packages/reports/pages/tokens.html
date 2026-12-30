@@ -1,17 +1,10 @@
 {{template "head"}}<title>Tokens</title></head><body><main>
 <p><a href="/">‹ Reports</a></p>
 <h1>Tokens</h1>
-<p class="muted">For a script or an assistant to read errors with, without your login.</p>
-{{if .Secret}}<div class="card made"><strong>{{.Made.Name}} is ready</strong><p class="small">Copy it now: it isn't shown again.</p>
-<pre>{{.Secret}}</pre>
-<p class="small">{{template "may" .Made}}. To list the open errors:</p>
-<pre>curl -H "Authorization: Bearer $REPORTS_TOKEN" https://{{.Host}}/v1/problems</pre></div>{{end}}
-<form class="card" method="post" action="/tokens">
-<label class="field">Name<input type="text" name="name" required maxlength="40" placeholder="Claude"></label>
-<label class="field">Errors from<select name="app"><option value="{{.EveryApp}}">Every app</option>{{range .Apps}}<option>{{.}}</option>{{end}}</select></label>
-<label class="check"><input type="checkbox" name="resolve" value="1"> Can mark them done</label>
-<button class="btn primary">Create token</button>
-</form>
+<p class="muted">A token lets a script or an assistant read errors without your login. Make one on your nook dashboard, under Tokens, then list the open errors with it:</p>
+<pre>curl -H "Authorization: Bearer $REPORTS_TOKEN" https://{{.Host}}/v1/problems</pre>
+{{if .Tokens}}<h2>Made here before</h2>
+<p class="muted">These still work until you revoke them.</p>{{end}}
 {{range .Tokens}}<div class="card"><strong>{{.Name}}</strong><p class="small muted">{{template "may" .}} · made {{ago .Created}} by {{.By}} · {{if .Used.IsZero}}never used{{else}}used {{ago .Used}}{{end}}</p>
 <form method="post" action="/tokens/{{.ID}}/revoke"><button class="btn danger">Revoke</button></form></div>{{end}}
 </main></body></html>

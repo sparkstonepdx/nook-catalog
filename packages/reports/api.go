@@ -1,18 +1,28 @@
 package main
 
-// Reading problems from a script or an assistant, and marking them done: with a token made on the Tokens page, or an
-// app's own NOOK_TOKEN, which reads that app's.
+// Reading problems from a script or an assistant, and marking them done: with a token made for this app on nook's
+// dashboard, one this app made before nook did (tokens.go), or an app's own NOOK_TOKEN, which reads that app's.
 
 import (
 	"errors"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
+)
+
+// What a token made on nook's dashboard is for and can do, as this app's catalog entry has it.
+const (
+	forEveryApp  = "all"
+	forOneApp    = "app:"
+	scopeRead    = "read"
+	scopeResolve = "resolve"
 )
 
 // access is what whoever's asking may do. An empty app is every app.
 type access struct {
 	app        string
+	canRead    bool
 	canResolve bool
 }
 
@@ -20,11 +30,23 @@ func (allowed access) covers(app string) bool { return allowed.app == "" || allo
 
 func (s *server) accessOf(w http.ResponseWriter, r *http.Request) (allowed access, ok bool) {
 	if app := r.Header.Get("X-Nook-App"); appPattern.MatchString(app) {
-		return access{app: app}, true
+		return access{app: app, canRead: true}, true
+	}
+	if target := r.Header.Get("X-Nook-Token-For"); target != "" {
+		app, isOneApp := strings.CutPrefix(target, forOneApp)
+		if target != forEveryApp && !(isOneApp && appPattern.MatchString(app)) {
+			fail(w, http.StatusForbidden, "that token isn't for an app or for every app")
+			return access{}, false
+		}
+		if !isOneApp {
+			app = ""
+		}
+		scopes := strings.Fields(r.Header.Get("X-Nook-Token-Scopes"))
+		return access{app: app, canRead: slices.Contains(scopes, scopeRead), canResolve: slices.Contains(scopes, scopeResolve)}, true
 	}
 	sent, isBearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !isBearer {
-		fail(w, http.StatusUnauthorized, "send a token from the Tokens page: Authorization: Bearer reports_...")
+		fail(w, http.StatusUnauthorized, "send a token made on your nook dashboard, under Tokens: Authorization: Bearer $REPORTS_TOKEN")
 		return access{}, false
 	}
 	token, err := s.tokens.find(strings.TrimSpace(sent), s.now())
@@ -40,7 +62,7 @@ func (s *server) accessOf(w http.ResponseWriter, r *http.Request) (allowed acces
 		failInside(w, err)
 		return access{}, false
 	}
-	return access{app: token.App, canResolve: token.CanResolve}, true
+	return access{app: token.App, canRead: true, canResolve: token.CanResolve}, true
 }
 
 func (s *server) api(w http.ResponseWriter, r *http.Request) {
@@ -54,6 +76,10 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "that token is for "+allowed.app)
 		return
 	}
+	if isRead && !allowed.canRead {
+		fail(w, http.StatusForbidden, "that token can't read problems")
+		return
+	}
 	switch {
 	case isProblem && len(parts) == 1 && isRead:
 		s.listProblems(w, r, allowed)
@@ -61,11 +87,15 @@ func (s *server) api(w http.ResponseWriter, r *http.Request) {
 		s.getProblem(w, parts[1], parts[2])
 	case isProblem && len(parts) == 4 && r.Method == http.MethodPost && (parts[3] == "done" || parts[3] == "open"):
 		if !allowed.canResolve {
-			fail(w, http.StatusForbidden, "that token can only read")
+			fail(w, http.StatusForbidden, "that token can't mark problems done")
 			return
 		}
 		if err := s.store.setDone(parts[1], parts[2], parts[3] == "done"); err != nil {
 			failInside(w, err)
+			return
+		}
+		if !allowed.canRead {
+			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		s.getProblem(w, parts[1], parts[2])

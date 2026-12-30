@@ -1,17 +1,15 @@
 package main
 
-// Install tokens: the registry's own, for installing and pulling on a laptop or in another project's CI without
-// an app's deploy token. Someone logged in to nook makes them in the viewer; they read everything here and
-// publish nothing. nook lets them through to here ("ownTokens" in the catalog entry): a token that isn't nook's
+// Install tokens from before nook made them (the "tokens" in this app's catalog entry): they read everything here and
+// publish nothing. They still work, and someone logged in to nook can revoke them in the viewer; new ones are made on
+// nook's dashboard. nook lets them through to here ("ownTokens" in the catalog entry): a token that isn't nook's
 // arrives in Authorization, as Bearer (npm) or as the password of Basic auth (docker login).
 //
 //	data/npm/tokens.json   each token's id, sha256, label, who made it, when, and when it was last used
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,12 +25,7 @@ import (
 	"time"
 )
 
-const tokenPrefix = "reg_"
-
-var (
-	installTokenRE = regexp.MustCompile(`^reg_[A-Za-z0-9_-]{43}$`)
-	labelRE        = regexp.MustCompile(`^[A-Za-z0-9 ._@/:-]{1,40}$`)
-)
+var installTokenRE = regexp.MustCompile(`^reg_[A-Za-z0-9_-]{43}$`)
 
 type installToken struct {
 	ID      string `json:"id"` // the first 12 hex characters of its hash: names it, can't be used
@@ -66,24 +59,6 @@ func (t *tokenStore) save(ts []installToken) error {
 func hashOf(tok string) string {
 	h := sha256.Sum256([]byte(tok))
 	return hex.EncodeToString(h[:])
-}
-
-// create makes a token. The token itself is only ever returned here.
-func (t *tokenStore) create(label, by string) (string, installToken, error) {
-	label = strings.TrimSpace(label)
-	if !labelRE.MatchString(label) {
-		return "", installToken{}, errors.New("a label: up to 40 of letters, digits, space . _ @ / : -")
-	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", installToken{}, err
-	}
-	tok := tokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
-	it := installToken{Hash: hashOf(tok), Label: label, By: by, Created: time.Now().Unix()}
-	it.ID = it.Hash[:12]
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return tok, it, t.save(append(t.load(), it))
 }
 
 func (t *tokenStore) revoke(id string) error {

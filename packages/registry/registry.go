@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -108,6 +109,11 @@ func (s *server) publicExists(ctx context.Context, name string) (bool, error) {
 	return false, fmt.Errorf("%s answered %d", s.cfg.Public, res.StatusCode)
 }
 
+const (
+	scopeRead      = "read"  // what a token made on nook's dashboard can do here, as this app's catalog entry has it
+	dashboardToken = "token" // how one is named here: nook keeps its label
+)
+
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path // already unescaped, so @scope%2fname arrives as @scope/name
 	if p == "/-/ping" {
@@ -115,14 +121,20 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Who's asking: an app's deploy token (X-Nook-App, from nook's check; it may publish), a person logged in to
-	// nook (X-Nook-User), or one of this registry's install tokens (tokens.go), which nook passes on. The last two
-	// only read.
+	// nook (X-Nook-User), an install token made on nook's dashboard (X-Nook-Token-For, with its scopes), or one this
+	// registry made before nook did (tokens.go). All but the first only read.
 	app, user := r.Header.Get("X-Nook-App"), r.Header.Get("X-Nook-User")
 	if !appRE.MatchString(app) {
 		app = ""
 	}
 	reader := ""
-	if app == "" {
+	if r.Header.Get("X-Nook-Token-For") != "" {
+		if !slices.Contains(strings.Fields(r.Header.Get("X-Nook-Token-Scopes")), scopeRead) {
+			fail(w, 403, "that token can't install from here")
+			return
+		}
+		reader = dashboardToken
+	} else if app == "" {
 		label, sent, err := s.tokens.check(r)
 		switch {
 		case err == errTooMany:

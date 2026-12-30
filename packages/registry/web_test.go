@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -36,29 +35,27 @@ func get(t *testing.T, method, u, authz string, body []byte, hdr ...string) (int
 	return res.StatusCode, string(b)
 }
 
-var newTokenRE = regexp.MustCompile(`<pre>(reg_[A-Za-z0-9_-]{43})</pre>`)
-
-// makeToken makes an install token in the viewer, as ada.
-func makeToken(t *testing.T, base, label string) string {
+// makeToken puts an install token in the store, as this registry made them before nook did.
+func makeToken(t *testing.T, dir, label string) string {
 	t.Helper()
-	code, page := get(t, "POST", base+"/-/web/tokens", "user-ada", []byte(url.Values{"label": {label}}.Encode()), "Content-Type", "application/x-www-form-urlencoded", "Origin", base)
-	m := newTokenRE.FindStringSubmatch(page)
-	if code != 200 || m == nil {
-		t.Fatalf("making a token: %d %s", code, page)
+	token := "reg_" + strings.Repeat("a", 43)
+	hash := hashOf(token)
+	if err := newTokenStore(dir).save([]installToken{{ID: hash[:12], Hash: hash, Label: label, By: "ada", Created: 1}}); err != nil {
+		t.Fatal(err)
 	}
-	return m[1]
+	return token
 }
 
-// Install tokens and nook logins read everything and publish nothing; deploy tokens still publish.
+// Install tokens, the dashboard's and older ones, and nook logins read everything and publish nothing; deploy tokens still publish.
 func TestInstallTokens(t *testing.T) {
-	srv, _ := newTestRegistry(t, config{Scopes: []string{"@sparkstone"}})
+	srv, dir := newTestRegistry(t, config{Scopes: []string{"@sparkstone"}})
 	tgz := tgzOf(t, map[string]string{"package.json": `{"name":"@sparkstone/kit","version":"1.0.0"}`})
 	if code, b := call(t, "PUT", srv.URL+"/@sparkstone%2fkit", "wordbag", publishBodyFor("@sparkstone/kit", "1.0.0", tgz, map[string]string{"latest": "1.0.0"})); code >= 300 {
 		t.Fatalf("publish: %d %s", code, b)
 	}
-	tok := makeToken(t, srv.URL, "laptop")
+	tok := makeToken(t, dir, "laptop")
 	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte("me:"+tok))
-	for _, as := range []string{tok, basic, "user-ada"} {
+	for _, as := range []string{tok, basic, "user-ada", "nook-read"} {
 		if code, b := get(t, "GET", srv.URL+"/@sparkstone%2fkit", as, nil); code != 200 || !strings.Contains(b, `"1.0.0"`) {
 			t.Fatalf("%.12s reading: %d %s", as, code, b)
 		}
@@ -82,13 +79,24 @@ func TestInstallTokens(t *testing.T) {
 	if _, b := get(t, "GET", srv.URL+"/-/whoami", tok, nil); !strings.Contains(b, "reader:laptop") {
 		t.Errorf("whoami: %s", b)
 	}
-	// only someone logged in makes them, only from the viewer itself
-	form := []byte("label=x")
-	if code, _ := get(t, "POST", srv.URL+"/-/web/tokens", tok, form, "Content-Type", "application/x-www-form-urlencoded", "Origin", srv.URL); code != 403 {
-		t.Errorf("an install token making another: %d", code)
+	if _, b := get(t, "GET", srv.URL+"/-/whoami", "nook-read", nil); !strings.Contains(b, "reader:token") {
+		t.Errorf("whoami with the dashboard's: %s", b)
 	}
-	if code, _ := get(t, "POST", srv.URL+"/-/web/tokens", "user-ada", form, "Content-Type", "application/x-www-form-urlencoded", "Origin", "https://evil.example"); code != 403 {
+	for _, path := range []string{"/@sparkstone%2fkit", "/v2/", "/"} {
+		if code, _ := get(t, "GET", srv.URL+path, "nook-other", nil); code != 403 {
+			t.Errorf("a dashboard token without the read scope: %s: %d", path, code)
+		}
+	}
+	// only someone logged in revokes them, only from the viewer itself, and nobody makes them here any more
+	revoke := "/-/web/tokens/" + hashOf(tok)[:12] + "/revoke"
+	if code, _ := get(t, "POST", srv.URL+revoke, tok, nil, "Origin", srv.URL); code != 403 {
+		t.Errorf("an install token revoking itself: %d", code)
+	}
+	if code, _ := get(t, "POST", srv.URL+revoke, "user-ada", nil, "Origin", "https://evil.example"); code != 403 {
 		t.Errorf("a form from another site: %d", code)
+	}
+	if code, _ := get(t, "POST", srv.URL+"/-/web/tokens", "user-ada", []byte("label=x"), "Content-Type", "application/x-www-form-urlencoded", "Origin", srv.URL); code != 404 {
+		t.Errorf("making a token here: %d", code)
 	}
 	// listed, then revoked
 	_, page := get(t, "GET", srv.URL+"/", "user-ada", nil)
@@ -113,7 +121,7 @@ func TestInstallTokens(t *testing.T) {
 
 // The viewer lists what's here for a nook login, escapes what packages say about themselves, and reads only.
 func TestViewer(t *testing.T) {
-	srv, _ := newTestRegistry(t, config{Scopes: []string{"@sparkstone"}, MaxImageBytes: 1 << 20})
+	srv, dir := newTestRegistry(t, config{Scopes: []string{"@sparkstone"}, MaxImageBytes: 1 << 20})
 	tgz := tgzOf(t, map[string]string{"package.json": `{}`})
 	body := publishBodyFor("@sparkstone/kit", "1.2.0", tgz, map[string]string{"latest": "1.2.0"})
 	body = []byte(strings.Replace(string(body), `"version":"1.2.0"`, `"version":"1.2.0","description":"<script>alert(1)</script> components","readme":"# kit\n\nUse <b>it</b>."`, 1))
@@ -131,7 +139,7 @@ func TestViewer(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("index: %d %s", code, page)
 	}
-	for _, want := range []string{"@sparkstone/kit", "1.2.0", "wordbag", "sparkstone/app", "1.0.0", "@sparkstone:registry=", "ada", "Install tokens", "New install token"} {
+	for _, want := range []string{"@sparkstone/kit", "1.2.0", "wordbag", "sparkstone/app", "1.0.0", "@sparkstone:registry=", "ada", "on your nook dashboard"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("index is missing %q", want)
 		}
@@ -139,13 +147,13 @@ func TestViewer(t *testing.T) {
 	if strings.Contains(page, "<script>") || !strings.Contains(page, "&lt;script&gt;") {
 		t.Error("a package's description isn't escaped")
 	}
-	tok := makeToken(t, srv.URL, "ci")
+	tok := makeToken(t, dir, "ci")
 	code, page = get(t, "GET", srv.URL+"/-/web/pkg/@sparkstone/kit", tok, nil)
 	if code != 200 || !strings.Contains(page, "pnpm add @sparkstone/kit@1.2.0") || !strings.Contains(page, "<h1>kit</h1>") || !strings.Contains(page, "<p>Use &lt;b&gt;it&lt;/b&gt;.</p>") || !strings.Contains(page, "latest") {
 		t.Fatalf("package page: %d %s", code, page)
 	}
-	if _, page := get(t, "GET", srv.URL+"/", tok, nil); strings.Contains(page, "New install token") {
-		t.Error("an install token sees the token form")
+	if _, page := get(t, "GET", srv.URL+"/", tok, nil); strings.Contains(page, "Older install tokens") {
+		t.Error("an install token sees the tokens")
 	}
 	code, page = get(t, "GET", srv.URL+"/-/web/image/sparkstone/app", "user-ada", nil)
 	if code != 200 || !strings.Contains(page, "docker pull") || !strings.Contains(page, "sparkstone/app:1.0.0") {

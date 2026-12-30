@@ -1,10 +1,10 @@
 package main
 
 import (
-	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,18 +22,103 @@ func doToken(s *server, method, path, token, body string) *httptest.ResponseReco
 	return w
 }
 
-// makeToken makes a token for folder as ada, logged in.
+// makeToken puts a token for folder in the store, as this app made them before nook did.
 func makeToken(t *testing.T, s *server, label, folder string) (token, id string) {
 	t.Helper()
-	w := doUser(s, "POST", "/v1/tokens", "ada", `{"label": "`+label+`", "folder": "`+folder+`"}`)
-	var made struct{ Token, ID, Folder string }
-	json.Unmarshal(w.Body.Bytes(), &made)
-	if w.Code != 201 || !filesTokenRE.MatchString(made.Token) || len(made.ID) != tokenIDLength || made.Folder != folder {
-		t.Fatalf("making a token: %d %s", w.Code, w.Body)
+	token = "files_" + strings.Repeat("a", 43)
+	hash := hashOf(token)
+	id = hash[:12]
+	if err := s.tokens.save([]filesToken{{ID: id, Hash: hash, Label: label, Folder: folder, By: "ada", Created: 1}}); err != nil {
+		t.Fatal(err)
 	}
-	return made.Token, made.ID
+	return token, id
 }
 
+// doNookToken asks as nook passes on a token made on its dashboard.
+func doNookToken(s *server, method, path, target, scopes, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("X-Nook-Token-For", target)
+	r.Header.Set("X-Nook-Token-Scopes", scopes)
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, r)
+	return w
+}
+
+// A token from nook's dashboard works on one folder, and does only what its scopes say.
+func TestNookTokens(t *testing.T) {
+	type request struct{ method, path, body string }
+	reads := []request{
+		{"GET", "/v1/files", ""},
+		{"GET", "/v1/files/words.txt", ""},
+		{"GET", "/f/wordbag/words.txt", ""},
+		{"GET", "/v1/shares", ""},
+	}
+	writes := []request{
+		{"PUT", "/v1/files/new.txt", "new"},
+		{"POST", "/v1/public", `{"path": "words.txt", "public": true}`},
+		{"POST", "/v1/shares", `{"path": "words.txt", "hours": 1}`},
+		{"DELETE", "/v1/shares/0123456789abcdef0123456789abcdef", ""},
+		{"DELETE", "/v1/files/words.txt", ""},
+	}
+	for _, target := range []string{"app:wordbag", "name:wordbag"} {
+		for _, scopes := range []string{"", "read", "write", "read write", "readwrite"} {
+			s := newTest(t)
+			do(s, "PUT", "/v1/files/words.txt", "wordbag", "words")
+			try := func(asked []request, scope string) {
+				allowed := slices.Contains(strings.Fields(scopes), scope)
+				for _, request := range asked {
+					w := doNookToken(s, request.method, request.path, target, scopes, request.body)
+					if (w.Code != 403) != allowed || w.Code == 401 {
+						t.Errorf("%s with scopes %q: %s %s: %d %s", target, scopes, request.method, request.path, w.Code, w.Body)
+					}
+				}
+			}
+			try(reads, "read")
+			try(writes, "write")
+		}
+	}
+}
+
+func TestNookTokensStayInTheirFolder(t *testing.T) {
+	s := newTest(t)
+	do(s, "PUT", "/v1/files/words.txt", "wordbag", "words")
+	if w := doNookToken(s, "PUT", "/v1/files/mine.txt", "name:almanac", "read write", "mine"); w.Code != 201 || !strings.Contains(w.Body.String(), "/f/almanac/mine.txt") {
+		t.Fatalf("uploading: %d %s", w.Code, w.Body)
+	}
+	if w := doNookToken(s, "GET", "/v1/files", "name:almanac", "read write", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "mine.txt") || strings.Contains(w.Body.String(), "words.txt") {
+		t.Errorf("listing: %d %s", w.Code, w.Body)
+	}
+	for _, target := range []string{"name:almanac", "all", "app:", "app:../wordbag", "wordbag"} {
+		refused := []struct{ method, path, body string }{
+			{"GET", "/f/wordbag/words.txt", ""},
+			{"DELETE", "/v1/files/words.txt?app=wordbag", ""},
+			{"POST", "/v1/shares", `{"app": "wordbag", "path": "words.txt"}`},
+			{"POST", "/v1/public", `{"app": "wordbag", "path": "words.txt", "public": true}`},
+			{"GET", "/v1/tokens", ""},
+			{"GET", "/", ""},
+		}
+		for _, request := range refused {
+			if w := doNookToken(s, request.method, request.path, target, "read write", request.body); w.Code != 401 && w.Code != 403 && w.Code != 404 {
+				t.Errorf("%s %s with a token for %s: %d %s", request.method, request.path, target, w.Code, w.Body)
+			}
+		}
+	}
+	if w := doUser(s, "GET", "/f/wordbag/words.txt", "ada", ""); w.Code != 200 {
+		t.Errorf("wordbag's file afterwards: %d", w.Code)
+	}
+}
+
+func TestTokensArentMadeHereAnyMore(t *testing.T) {
+	s := newTest(t)
+	if w := doUser(s, "POST", "/v1/tokens", "ada", `{"label": "laptop", "folder": "almanac"}`); w.Code != 410 || !strings.Contains(w.Body.String(), "dashboard") {
+		t.Errorf("making a token: %d %s", w.Code, w.Body)
+	}
+}
+
+// Tokens from before nook made them keep doing everything in their folder.
 func TestFilesTokens(t *testing.T) {
 	s := newTest(t)
 	do(s, "PUT", "/v1/files/words.txt", "wordbag", "words")
@@ -65,7 +150,6 @@ func TestFilesTokens(t *testing.T) {
 		{"DELETE", "/v1/files/words.txt?app=wordbag", ""},
 		{"POST", "/v1/shares", `{"app": "wordbag", "path": "words.txt"}`},
 		{"POST", "/v1/public", `{"app": "wordbag", "path": "words.txt", "public": true}`},
-		{"POST", "/v1/tokens", `{"label": "another", "folder": "wordbag"}`},
 		{"GET", "/v1/tokens", ""},
 		{"DELETE", "/v1/tokens/" + id, ""},
 		{"GET", "/", ""},
@@ -109,34 +193,11 @@ func TestFilesTokens(t *testing.T) {
 	}
 }
 
-func TestTokenLabelsAndFolders(t *testing.T) {
-	s := newTest(t)
-	for _, label := range []string{"", "<script>", strings.Repeat("a", 41)} {
-		if w := doUser(s, "POST", "/v1/tokens", "ada", `{"label": "`+label+`", "folder": "almanac"}`); w.Code != 400 {
-			t.Errorf("label %q: %d", label, w.Code)
-		}
-	}
-	for _, folder := range []string{"", "../wordbag", "Almanac", "a/b", ".hidden"} {
-		if w := doUser(s, "POST", "/v1/tokens", "ada", `{"label": "laptop", "folder": "`+folder+`"}`); w.Code != 400 {
-			t.Errorf("folder %q: %d", folder, w.Code)
-		}
-	}
-	// a form post from another site isn't JSON
-	r := httptest.NewRequest("POST", "/v1/tokens", strings.NewReader("label=laptop&folder=almanac"))
-	r.Header.Set("X-Nook-User", "ada")
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, r)
-	if w.Code != 415 {
-		t.Errorf("a form post making a token: %d", w.Code)
-	}
-}
-
 func TestWrongTokensAreLimitedPerClient(t *testing.T) {
 	s := newTest(t)
 	do(s, "PUT", "/v1/files/words.txt", "wordbag", "words")
 	token, _ := makeToken(t, s, "ci", "wordbag")
-	wrong := tokenPrefix + strings.Repeat("A", 43)
+	wrong := "files_" + strings.Repeat("A", 43)
 	for range wrongTokenLimit {
 		if w := doToken(s, "GET", "/f/wordbag/words.txt", wrong, ""); w.Code != 401 {
 			t.Fatalf("a wrong token: %d", w.Code)
@@ -160,8 +221,8 @@ func TestDamagedTokenFileIsNotWrittenOver(t *testing.T) {
 	s := newTest(t)
 	os.MkdirAll(filepath.Dir(s.tokens.path), 0o700)
 	os.WriteFile(s.tokens.path, []byte(damaged), 0o600)
-	if w := doUser(s, "POST", "/v1/tokens", "ada", `{"label": "laptop", "folder": "almanac"}`); w.Code != 500 {
-		t.Errorf("making a token over a damaged file: %d %s", w.Code, w.Body)
+	if w := doUser(s, "DELETE", "/v1/tokens/abc", "ada", ""); w.Code != 500 {
+		t.Errorf("revoking from a damaged file: %d %s", w.Code, w.Body)
 	}
 	if stored, _ := os.ReadFile(s.tokens.path); string(stored) != damaged {
 		t.Errorf("the damaged file was written over: %s", stored)

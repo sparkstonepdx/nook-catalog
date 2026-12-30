@@ -5,8 +5,8 @@
 // npmjs.org can't be published here, so the two never collide.
 //
 // Behind nook's login ({"auth": "nook-login", "ownTokens": true}): a request arrives with X-Nook-App (an app's deploy
-// token, never the token itself), X-Nook-User (someone logged in to nook) or, in Authorization, a token that isn't
-// nook's, for this registry to check as one of its install tokens (tokens.go).
+// token, never the token itself), X-Nook-User (someone logged in to nook), X-Nook-Token-For (an install
+// token made on nook's dashboard) or, in Authorization, one this registry made before nook did (tokens.go).
 package main
 
 import (
