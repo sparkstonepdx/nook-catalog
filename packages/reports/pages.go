@@ -56,7 +56,7 @@ func ago(since time.Duration) string {
 }
 
 func (s *server) pages(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 	w.Header().Set("Referrer-Policy", "same-origin")
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Header.Get("X-Nook-User") == "" {
@@ -79,6 +79,12 @@ func (s *server) pages(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		render(w, "problem.html", problem)
+	case r.URL.Path == "/tokens":
+		s.tokensPage(w, r)
+	case len(parts) == 3 && parts[0] == "tokens" && parts[2] == "revoke" && r.Method == http.MethodPost:
+		s.revokeToken(w, r, parts[1])
+	case len(parts) == 4 && parts[0] == "screenshots" && r.Method == http.MethodGet:
+		s.serveScreenshot(w, parts[1], parts[2], parts[3])
 	case isProblem && len(parts) == 4 && r.Method == http.MethodPost:
 		s.change(w, r, parts[1], parts[2], parts[3])
 	default:
@@ -96,7 +102,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request) {
 			open = append(open, problem)
 		}
 	}
-	render(w, "home.html", map[string]any{"App": app, "Apps": s.store.appNames(), "Open": open, "Done": done})
+	render(w, "home.html", map[string]any{"App": app, "Apps": s.store.appNames(), "Open": open, "Done": done, "Full": s.store.fullApps(), "Most": openKept})
 }
 
 func (s *server) change(w http.ResponseWriter, r *http.Request, app, id, action string) {
@@ -121,6 +127,17 @@ func (s *server) change(w http.ResponseWriter, r *http.Request, app, id, action 
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
+func (s *server) serveScreenshot(w http.ResponseWriter, app, id, name string) {
+	picture, err := s.store.screenshot(app, id, name)
+	if err != nil {
+		failPage(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", pictureType(picture))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Write(picture)
+}
+
 // fromHere keeps another site from posting with a logged-in person's cookie.
 func fromHere(r *http.Request) bool {
 	origin, err := url.Parse(r.Header.Get("Origin"))
@@ -128,8 +145,8 @@ func fromHere(r *http.Request) bool {
 }
 
 func failPage(w http.ResponseWriter, err error) {
-	if errors.Is(err, errNoProblem) {
-		http.Error(w, "No such problem. It may have been deleted.", http.StatusNotFound)
+	if errors.Is(err, errNoProblem) || errors.Is(err, errNoToken) {
+		http.Error(w, "That isn't here. It may have been deleted.", http.StatusNotFound)
 		return
 	}
 	http.Error(w, err.Error(), http.StatusInternalServerError)

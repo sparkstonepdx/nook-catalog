@@ -2,8 +2,9 @@
 // the app then posts what went wrong from wherever it runs, and reports groups repeats of the same error, tells you
 // about new ones, and lists them behind nook's login.
 //
-// Behind nook's login ({"auth": "nook-login"}): a build arrives with X-Nook-App and a person with X-Nook-User. Only
-// /v1/send/ is open, for people using the apps, so it's rate-limited and everything it keeps has a limit.
+// Behind nook's login ({"auth": "nook-login", "ownTokens": true}): a build arrives with X-Nook-App, a person with
+// X-Nook-User, and one of this app's own tokens (tokens.go) in Authorization. Only /v1/send/ is open, for people using
+// the apps, so it's rate-limited and everything it keeps has a limit.
 package main
 
 import (
@@ -46,7 +47,7 @@ func main() {
 	if settings.NotifyEmail != "" && (settings.SMTPURL == "" || settings.NotifyFrom == "") {
 		log.Print("NOTIFY_EMAIL is set but email can't go out: bind an email service (Mail relay) and set NOTIFY_FROM")
 	}
-	httpServer := &http.Server{Addr: "127.0.0.1:" + env("PORT", "8080"), Handler: newServer(store, settings),
+	httpServer := &http.Server{Addr: "127.0.0.1:" + env("PORT", "8080"), Handler: newServer(store, newTokenStore(directory), settings),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute}
 	log.Printf("reports: serving on %s, data in %s", httpServer.Addr, directory)
 	log.Fatal(httpServer.ListenAndServe())

@@ -1,10 +1,11 @@
 package main
 
-// One JSON file per problem, data/reports/APP/PROBLEM.json, with its latest reports. A problem is every report from one
-// app with the same message. Anyone can send reports, so each app keeps a limited number of problems, and each problem
-// a limited number of reports.
+// One JSON file per problem, data/reports/APP/PROBLEM.json, with its latest reports, and their screenshots beside it in
+// PROBLEM.screenshots/. A problem is every report from one app with the same message. An open one is never dropped to
+// make room: only done ones are, and an app with too many open ones has new ones turned away.
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,10 +20,12 @@ import (
 )
 
 const (
-	reportsKept  = 20
-	problemsKept = 200
-	buildsKept   = 50
-	idLength     = 16
+	reportsKept     = 20
+	screenshotsKept = 5 // the latest of a problem's
+	openKept        = 500
+	doneKept        = 200
+	buildsKept      = 50
+	idLength        = 16
 )
 
 type Detail struct {
@@ -38,6 +41,8 @@ type Report struct {
 	Text    string    `json:"text,omitempty"` // what the person says they were doing
 	Details []Detail  `json:"details,omitempty"`
 	Log     string    `json:"log,omitempty"`
+	// Screenshot is the picture's name in the problem's folder.
+	Screenshot string `json:"screenshot,omitempty"`
 }
 
 type Summary struct {
@@ -65,6 +70,7 @@ type store struct {
 var (
 	errNoApp     = errors.New("no such app")
 	errNoProblem = errors.New("no such problem")
+	errFull      = errors.New("this app has as many open problems as it can: mark some done")
 	appPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	idPattern    = regexp.MustCompile(`^[0-9a-f]{16}$`)
 	changeable   = regexp.MustCompile(`[0-9]+`)
@@ -110,6 +116,10 @@ func openStore(directory string) (*store, error) {
 }
 
 func (s *store) path(app, id string) string { return filepath.Join(s.directory, app, id+".json") }
+
+func (s *store) screenshotFolder(app, id string) string {
+	return filepath.Join(s.directory, app, id+".screenshots")
+}
 
 func (s *store) read(app, id string) (Problem, error) {
 	var problem Problem
@@ -158,7 +168,7 @@ func (s *store) hasApp(app string) bool {
 
 // add keeps the report, and says whether it's news: a problem not seen before, or one marked done that's back in a
 // version it wasn't reported from. An old version still reporting a fixed problem isn't.
-func (s *store) add(app string, report Report) (summary Summary, isNews bool, err error) {
+func (s *store) add(app string, report Report, screenshot []byte) (summary Summary, isNews bool, err error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.apps[app] == nil {
@@ -171,11 +181,17 @@ func (s *store) add(app string, report Report) (summary Summary, isNews bool, er
 		if problem, err = s.read(app, id); err != nil {
 			return summary, false, err
 		}
-	} else if err = s.makeRoom(app); err != nil {
-		return summary, false, err
 	}
 	isNewBuild := !contains(known.Builds, report.Build)
 	isNews = !exists || (known.Done && isNewBuild)
+	if isNews && s.isFull(app) {
+		return summary, false, errFull
+	}
+	if screenshot != nil {
+		if report.Screenshot, err = s.saveScreenshot(app, id, screenshot); err != nil {
+			return summary, false, err
+		}
+	}
 	if isNews {
 		problem.Done = false
 	}
@@ -185,20 +201,66 @@ func (s *store) add(app string, report Report) (summary Summary, isNews bool, er
 	problem.Count++
 	problem.Last = report.At
 	problem.Reports = append([]Report{report}, problem.Reports...)
-	if len(problem.Reports) > reportsKept {
-		problem.Reports = problem.Reports[:reportsKept]
+	oldScreenshots := trim(&problem)
+	if err = s.write(problem); err != nil {
+		return summary, false, err
 	}
-	return problem.Summary, isNews, s.write(problem)
+	for _, name := range oldScreenshots {
+		if err = os.Remove(filepath.Join(s.screenshotFolder(app, id), name)); err != nil {
+			return summary, false, err
+		}
+	}
+	return problem.Summary, isNews, nil
 }
 
-// makeRoom drops the problem that matters least once an app has as many as it may keep: done ones first, then the one
-// that's gone longest without a report. The caller holds the mutex.
-func (s *store) makeRoom(app string) error {
-	if len(s.apps[app]) < problemsKept {
-		return nil
+func (s *store) saveScreenshot(app, id string, screenshot []byte) (name string, err error) {
+	folder := s.screenshotFolder(app, id)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return "", err
 	}
-	problems := sorted(s.apps[app])
-	return s.drop(app, problems[len(problems)-1].ID)
+	name = randomHex(idLength / 2)
+	return name, os.WriteFile(filepath.Join(folder, name), screenshot, 0o600)
+}
+
+// trim cuts a problem to its latest reports and screenshots, and returns the names of the screenshots it let go.
+func trim(problem *Problem) (oldScreenshots []string) {
+	screenshots := 0
+	for i := range problem.Reports {
+		report := &problem.Reports[i]
+		if report.Screenshot == "" {
+			continue
+		}
+		screenshots++
+		if i >= reportsKept || screenshots > screenshotsKept {
+			oldScreenshots = append(oldScreenshots, report.Screenshot)
+			report.Screenshot = ""
+		}
+	}
+	problem.Reports = problem.Reports[:min(len(problem.Reports), reportsKept)]
+	return oldScreenshots
+}
+
+func (s *store) isFull(app string) bool {
+	open := 0
+	for _, problem := range s.apps[app] {
+		if !problem.Done {
+			open++
+		}
+	}
+	return open >= openKept
+}
+
+// fullApps are the ones turning new problems away.
+func (s *store) fullApps() []string {
+	var full []string
+	for _, app := range s.appNames() {
+		s.mutex.Lock()
+		if s.isFull(app) {
+			full = append(full, app)
+		}
+		s.mutex.Unlock()
+	}
+	return full
 }
 
 func (s *store) drop(app, id string) error {
@@ -206,7 +268,38 @@ func (s *store) drop(app, id string) error {
 		return err
 	}
 	delete(s.apps[app], id)
+	return os.RemoveAll(s.screenshotFolder(app, id))
+}
+
+// dropOldDone keeps the latest of the problems marked done: they're what tells a fixed one that's back from a new one.
+func (s *store) dropOldDone(app string) error {
+	done := 0
+	for _, problem := range sorted(s.apps[app]) {
+		if !problem.Done {
+			continue
+		}
+		done++
+		if done <= doneKept {
+			continue
+		}
+		if err := s.drop(app, problem.ID); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func (s *store) screenshot(app, id, name string) ([]byte, error) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	if _, exists := s.apps[app][id]; !exists || !idPattern.MatchString(name) {
+		return nil, errNoProblem
+	}
+	content, err := os.ReadFile(filepath.Join(s.screenshotFolder(app, id), name))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errNoProblem
+	}
+	return content, err
 }
 
 func (s *store) problem(app, id string) (Problem, error) {
@@ -229,7 +322,10 @@ func (s *store) setDone(app, id string, done bool) error {
 		return err
 	}
 	problem.Done = done
-	return s.write(problem)
+	if err := s.write(problem); err != nil {
+		return err
+	}
+	return s.dropOldDone(app)
 }
 
 func (s *store) remove(app, id string) error {
@@ -285,6 +381,12 @@ func sortSummaries(list []Summary) {
 		}
 		return list[i].Last.After(list[j].Last)
 	})
+}
+
+func randomHex(size int) string {
+	random := make([]byte, size)
+	rand.Read(random)
+	return hex.EncodeToString(random)
 }
 
 func contains(list []string, wanted string) bool {

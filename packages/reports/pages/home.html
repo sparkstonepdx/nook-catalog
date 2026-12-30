@@ -1,5 +1,6 @@
 {{template "head"}}<title>Reports</title></head><body><main>
-<h1>Reports</h1>
+<div class="row" style="justify-content:space-between"><h1>Reports</h1><a href="/tokens">Tokens</a></div>
+{{range .Full}}<div class="card"><strong>{{.}} is full</strong><p class="small">It has {{$.Most}} open problems, so new ones are turned away until some are done.</p></div>{{end}}
 {{if .Apps}}<nav class="row" aria-label="Apps"><a class="btn" href="/"{{if not .App}} aria-current="page"{{end}}>All</a>{{range .Apps}}<a class="btn" href="/?app={{.}}"{{if eq . $.App}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>{{end}}
 <h2>Open</h2>
 {{range .Open}}{{template "summary" .}}{{else}}<div class="card"><p>{{if .Apps}}Nothing open.{{else}}No apps yet. An app shows up here once its build asks for its config.{{end}}</p></div>{{end}}

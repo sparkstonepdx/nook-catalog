@@ -12,6 +12,10 @@ a{color:var(--accent)} .muted{color:var(--muted)} .small{font-size:.9rem} p{marg
 summary{cursor:pointer;min-height:2.75rem;display:flex;align-items:center;font-weight:600}
 pre{margin:0 0 .5rem;padding:.75rem;background:var(--linen);border-radius:.5rem;font-size:.85rem;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
 blockquote{margin:.5rem 0;padding-left:.75rem;border-left:3px solid var(--accent);white-space:pre-wrap}
+.shot{display:block;max-width:100%;max-height:32rem;border:1px solid var(--line);border-radius:.5rem;margin:.75rem 0}
+.card.made{border-color:var(--accent);border-width:2px}
+.field{display:block;font-weight:600;margin:0 0 .75rem} input[type=text],select{display:block;width:100%;margin-top:.25rem;min-height:2.75rem;padding:.6rem .75rem;border:1px solid var(--line);border-radius:.5rem;background:transparent;color:inherit;font:inherit}
+.check{display:flex;gap:.6rem;align-items:center;min-height:2.75rem;margin:0 0 .75rem} .check input{width:1.25rem;height:1.25rem;accent-color:var(--accent)}
 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.15rem .75rem;margin:.5rem 0;font-size:.9rem} dt{color:var(--muted)} dd{margin:0}
 </style>{{end}}
 {{define "summary"}}<a class="card" href="{{path .}}"><strong>{{.Message}}</strong><p class="small muted">{{.App}} · {{times .Count}} · {{ago .Last}}</p></a>{{end}}

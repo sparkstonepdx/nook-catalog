@@ -1,11 +1,14 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +34,7 @@ func (f *fixture) restart() {
 	if err != nil {
 		f.Fatal(err)
 	}
-	f.server = newServer(store, config{})
+	f.server = newServer(store, newTokenStore(f.folder), config{})
 	f.server.now = func() time.Time { return f.clock }
 	f.server.notify = func(problem Summary, _ Report) { f.notices = append(f.notices, noticeTitle(problem)) }
 }
@@ -69,9 +72,17 @@ func (f *fixture) send(app string, report map[string]any) string {
 
 func (f *fixture) problems(app string) []Problem {
 	f.Helper()
-	var problems []Problem
-	if err := json.Unmarshal([]byte(f.expect(f.do("GET", "/v1/problems", "", "X-Nook-App", app), 200)), &problems); err != nil {
+	var list []Summary
+	if err := json.Unmarshal([]byte(f.expect(f.do("GET", "/v1/problems", "", "X-Nook-App", app), 200)), &list); err != nil {
 		f.Fatal(err)
+	}
+	problems := []Problem{}
+	for _, summary := range list {
+		var problem Problem
+		if err := json.Unmarshal([]byte(f.expect(f.do("GET", "/v1/problems/"+app+"/"+summary.ID, "", "X-Nook-App", app), 200)), &problem); err != nil {
+			f.Fatal(err)
+		}
+		problems = append(problems, problem)
 	}
 	return problems
 }
@@ -175,15 +186,146 @@ func TestWhatAnyoneCanSendHasLimits(t *testing.T) {
 	if len(problem.Reports) != reportsKept || problem.Count != reportsKept+6 {
 		t.Fatal(len(problem.Reports), problem.Count)
 	}
+}
 
-	f.expect(f.press("kinlog", id, "done"), 303)
-	for letters := 0; letters < problemsKept; letters++ {
+func TestAnOpenProblemIsKeptUntilItsDone(t *testing.T) {
+	f := newFixture(t)
+	f.register("kinlog")
+	named := func(number int) map[string]any {
+		return map[string]any{"message": "problem " + string(rune('一'+number))}
+	}
+	first := f.send("kinlog", named(0))
+	for number := 1; number < openKept; number++ {
 		f.clock = f.clock.Add(time.Hour)
-		f.send("kinlog", map[string]any{"message": "problem " + strings.Repeat("z", letters)})
+		f.send("kinlog", named(number))
 	}
-	if kept := f.server.store.problems("kinlog"); len(kept) != problemsKept || kept[len(kept)-1].Done {
-		t.Fatal("the done one goes first", len(kept))
+	f.expect(f.do("POST", "/v1/send/kinlog", `{"message":"one too many"}`), 507)
+	f.send("kinlog", named(3))
+	if !strings.Contains(f.expect(f.do("GET", "/", "", "X-Nook-User", "adam"), 200), "kinlog is full") {
+		t.Fatal("nobody's told")
 	}
+	f.expect(f.press("kinlog", first, "done"), 303)
+	f.send("kinlog", map[string]any{"message": "one too many"})
+	if _, err := f.server.store.problem("kinlog", first); err != nil {
+		t.Fatal("a done one was dropped with room to spare", err)
+	}
+	for _, problem := range f.server.store.problems("kinlog") {
+		if !problem.Done {
+			f.expect(f.press("kinlog", problem.ID, "done"), 303)
+		}
+	}
+	if kept := f.server.store.problems("kinlog"); len(kept) != doneKept {
+		t.Fatal(len(kept))
+	}
+}
+
+const jpeg = "\xff\xd8\xff\xe0 a picture"
+
+func dataURL(content string) string {
+	return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString([]byte(content))
+}
+
+func TestScreenshots(t *testing.T) {
+	f := newFixture(t)
+	f.register("kinlog")
+	id := f.send("kinlog", map[string]any{"message": "It broke", "screenshot": dataURL(jpeg)})
+	link := f.problems("kinlog")[0].Reports[0].Screenshot
+	shown := f.do("GET", link, "", "X-Nook-App", "kinlog")
+	if f.expect(shown, 200) != jpeg || shown.Header().Get("Content-Type") != "image/jpeg" {
+		t.Fatal(shown.Header())
+	}
+	page := strings.TrimPrefix(link, "/v1")
+	f.expect(f.do("GET", page, "", "X-Nook-User", "adam"), 200)
+	f.expect(f.do("GET", page, ""), 401)
+	f.expect(f.do("GET", link, "", "X-Nook-App", "wordbag"), 403)
+
+	for _, notAPicture := range []string{dataURL("<script>alert(1)</script>"), "data:image/jpeg;base64,???", "nonsense", dataURL(jpeg + strings.Repeat("x", screenshotLimit))} {
+		f.send("kinlog", map[string]any{"message": "It broke", "screenshot": notAPicture})
+	}
+	for _, report := range f.problems("kinlog")[0].Reports[:4] {
+		if report.Screenshot != "" {
+			t.Fatal("kept something that isn't a picture")
+		}
+	}
+
+	files := func() int {
+		entries, _ := os.ReadDir(f.server.store.screenshotFolder("kinlog", id))
+		return len(entries)
+	}
+	for sent := 0; sent < screenshotsKept+2; sent++ {
+		f.clock = f.clock.Add(time.Hour)
+		f.send("kinlog", map[string]any{"message": "It broke", "screenshot": dataURL(jpeg)})
+	}
+	if files() != screenshotsKept {
+		t.Fatal(files())
+	}
+	for sent := 0; sent < reportsKept; sent++ {
+		f.send("kinlog", map[string]any{"message": "It broke"})
+	}
+	if files() != 0 {
+		t.Fatal("a report that's gone left its screenshot", files())
+	}
+	f.send("kinlog", map[string]any{"message": "It broke", "screenshot": dataURL(jpeg)})
+	f.expect(f.press("kinlog", id, "delete"), 303)
+	if files() != 0 {
+		t.Fatal("deleting left its screenshot")
+	}
+}
+
+var secretPattern = regexp.MustCompile(`reports_[0-9a-f]{64}`)
+
+func (f *fixture) makeToken(form string) string {
+	f.Helper()
+	page := f.expect(f.do("POST", "/tokens", form, "X-Nook-User", "adam", "Origin", "https://reports.example.com", "Content-Type", "application/x-www-form-urlencoded"), 200)
+	return "Bearer " + secretPattern.FindString(page)
+}
+
+func TestATokenDoesWhatItWasMadeForAndNoMore(t *testing.T) {
+	f := newFixture(t)
+	f.register("kinlog")
+	f.register("wordbag")
+	kinlog := f.send("kinlog", map[string]any{"message": "It broke", "screenshot": dataURL(jpeg)})
+	wordbag := f.send("wordbag", map[string]any{"message": "It broke"})
+	reads := f.makeToken("name=Claude&app=kinlog")
+	resolves := f.makeToken("name=Claude&app=*&resolve=1")
+	ask := func(token, method, path string) *httptest.ResponseRecorder {
+		return f.do(method, path, "", "Authorization", token)
+	}
+
+	if list := f.expect(ask(reads, "GET", "/v1/problems"), 200); !strings.Contains(list, `"app":"kinlog"`) || strings.Contains(list, "wordbag") {
+		t.Fatal(list)
+	}
+	f.expect(ask(reads, "GET", "/v1/problems?app=wordbag"), 403)
+	f.expect(ask(reads, "GET", "/v1/problems/wordbag/"+wordbag), 403)
+	f.expect(ask(reads, "GET", "/v1/screenshots/wordbag/"+wordbag+"/0000000000000000"), 403)
+	f.expect(ask(reads, "POST", "/v1/problems/kinlog/"+kinlog+"/done"), 403)
+	f.expect(ask(reads, "GET", "/v1/config"), 401)
+	f.expect(ask(reads, "GET", "/"), 401)
+	f.expect(ask(reads, "POST", "/tokens"), 401)
+
+	if list := f.expect(ask(resolves, "GET", "/v1/problems"), 200); !strings.Contains(list, "wordbag") {
+		t.Fatal(list)
+	}
+	f.expect(ask(resolves, "POST", "/v1/problems/kinlog/"+kinlog+"/done"), 200)
+	f.expect(ask(resolves, "POST", "/v1/problems/kinlog/"+kinlog+"/delete"), 404)
+	if list := f.expect(ask(reads, "GET", "/v1/problems?done=1"), 200); !strings.Contains(list, kinlog) {
+		t.Fatal(list)
+	}
+	f.expect(f.do("POST", "/v1/problems/wordbag/"+wordbag+"/done", "", "X-Nook-App", "wordbag"), 403)
+
+	stored, _ := os.ReadFile(f.server.tokens.path)
+	if strings.Contains(string(stored), strings.TrimPrefix(reads, "Bearer ")) {
+		t.Fatal("the token itself is on disk")
+	}
+	tokens, _ := f.server.tokens.list()
+	f.expect(f.do("POST", "/tokens/"+tokens[1].ID+"/revoke", "", "X-Nook-User", "adam", "Origin", "https://reports.example.com"), 303)
+	f.expect(ask(reads, "GET", "/v1/problems"), 401)
+	f.expect(ask(resolves, "GET", "/v1/problems"), 200)
+	for wrong := 0; wrong < wrongTokensPerHour; wrong++ {
+		ask("Bearer reports_nonsense", "GET", "/v1/problems")
+	}
+	f.expect(ask("Bearer reports_nonsense", "GET", "/v1/problems"), 429)
+	f.expect(ask(resolves, "GET", "/v1/problems"), 200)
 }
 
 func TestOnePersonCantFloodIt(t *testing.T) {

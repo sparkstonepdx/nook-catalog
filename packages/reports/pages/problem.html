@@ -10,6 +10,7 @@
 {{range $index, $report := .Reports}}<div class="card">
 <p class="small muted"><time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{ago .At}}</time> · {{version .Build}}</p>
 {{if .Text}}<blockquote>{{.Text}}</blockquote>{{end}}
+{{if .Screenshot}}<a href="/screenshots/{{$.App}}/{{$.ID}}/{{.Screenshot}}"><img class="shot" src="/screenshots/{{$.App}}/{{$.ID}}/{{.Screenshot}}" alt="The screen when it broke" loading="lazy"></a>{{end}}
 {{if ne .Message $.Message}}<p>{{.Message}}</p>{{end}}
 {{if .Details}}<dl>{{range .Details}}<dt>{{.Name}}</dt><dd>{{.Value}}</dd>{{end}}</dl>{{end}}
 {{if .Stack}}<details{{if not $index}} open{{end}}><summary>Where it broke</summary><pre>{{.Stack}}</pre></details>{{end}}

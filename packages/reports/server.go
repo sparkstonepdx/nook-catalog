@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log"
 	"net"
 	"net/http"
 	"sort"
@@ -13,7 +15,7 @@ import (
 )
 
 const (
-	bodyLimit    = 128 << 10
+	bodyLimit    = 1 << 20
 	messageLimit = 500
 	stackLimit   = 4000
 	buildLimit   = 64
@@ -23,21 +25,25 @@ const (
 	nameLimit    = 40
 	valueLimit   = 300
 
+	screenshotLimit = 700 << 10
+
 	reportsPerPersonPerHour = 30
 	reportsPerAppPerHour    = 600
 	noticesPerAppPerHour    = 10
+	wrongTokensPerHour      = 20
 )
 
 type server struct {
 	store    *store
+	tokens   *tokenStore
 	settings config
 	limits   *hourlyLimits
 	now      func() time.Time
 	notify   func(Summary, Report)
 }
 
-func newServer(store *store, settings config) *server {
-	s := &server{store: store, settings: settings, limits: &hourlyLimits{}, now: time.Now}
+func newServer(store *store, tokens *tokenStore, settings config) *server {
+	s := &server{store: store, tokens: tokens, settings: settings, limits: &hourlyLimits{}, now: time.Now}
 	s.notify = func(problem Summary, report Report) { go settings.notify(problem, report) }
 	return s
 }
@@ -81,10 +87,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.send(w, r, strings.TrimPrefix(path, "/v1/send/"))
 	case path == "/v1/config" && r.Method == http.MethodGet:
 		s.forApp(w, r, s.getConfig)
-	case path == "/v1/problems" && r.Method == http.MethodGet:
-		s.forApp(w, r, s.getProblems)
 	case strings.HasPrefix(path, "/v1/"):
-		fail(w, http.StatusNotFound, "not found")
+		s.api(w, r)
 	default:
 		s.pages(w, r)
 	}
@@ -108,26 +112,6 @@ func (s *server) getConfig(w http.ResponseWriter, r *http.Request, app string) {
 	writeJSON(w, http.StatusOK, map[string]string{"app": app, "send": "https://" + r.Host + "/v1/send/" + app})
 }
 
-// getProblems is the app's open problems with their reports, for a script or an assistant to go through.
-func (s *server) getProblems(w http.ResponseWriter, r *http.Request, app string) {
-	open := []Problem{}
-	for _, summary := range s.store.problems(app) {
-		if summary.Done {
-			continue
-		}
-		problem, err := s.store.problem(app, summary.ID)
-		if errors.Is(err, errNoProblem) {
-			continue
-		}
-		if err != nil {
-			fail(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		open = append(open, problem)
-	}
-	writeJSON(w, http.StatusOK, open)
-}
-
 type sentReport struct {
 	Message string            `json:"message"`
 	Stack   string            `json:"stack"`
@@ -135,6 +119,8 @@ type sentReport struct {
 	Text    string            `json:"text"`
 	Details map[string]string `json:"details"`
 	Log     string            `json:"log"`
+	// Screenshot is a JPEG, PNG or WebP as a data URL.
+	Screenshot string `json:"screenshot"`
 }
 
 func (sent sentReport) report(at time.Time) Report {
@@ -175,7 +161,7 @@ func (s *server) send(w http.ResponseWriter, r *http.Request, app string) {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, bodyLimit)).Decode(&sent); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			fail(w, http.StatusRequestEntityTooLarge, "that report is over 128 KB")
+			fail(w, http.StatusRequestEntityTooLarge, "that report is over 1 MB")
 			return
 		}
 		fail(w, http.StatusBadRequest, `send JSON: {"message": "what went wrong"}`)
@@ -186,7 +172,12 @@ func (s *server) send(w http.ResponseWriter, r *http.Request, app string) {
 		fail(w, http.StatusBadRequest, "a report needs a message")
 		return
 	}
-	problem, isNews, err := s.store.add(app, report)
+	problem, isNews, err := s.store.add(app, report, sent.picture())
+	if errors.Is(err, errFull) {
+		log.Printf("%s: %v", app, err)
+		fail(w, http.StatusInsufficientStorage, err.Error())
+		return
+	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "couldn't keep that report")
 		return
@@ -195,6 +186,29 @@ func (s *server) send(w http.ResponseWriter, r *http.Request, app string) {
 		s.notify(problem, report)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"id": problem.ID})
+}
+
+// picture is the screenshot's bytes, or nil when there's none, or it's too big or not a picture: the report still counts.
+func (sent sentReport) picture() []byte {
+	_, encoded, isDataURL := strings.Cut(sent.Screenshot, ";base64,")
+	if !isDataURL {
+		return nil
+	}
+	picture, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(picture) > screenshotLimit || pictureType(picture) == "" {
+		return nil
+	}
+	return picture
+}
+
+// pictureType goes by the bytes, never by what the sender said.
+func pictureType(picture []byte) string {
+	switch found := http.DetectContentType(picture); found {
+	case "image/jpeg", "image/png", "image/webp":
+		return found
+	default:
+		return ""
+	}
 }
 
 func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
