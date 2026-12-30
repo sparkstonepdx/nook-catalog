@@ -63,6 +63,7 @@ First-party apps can live here, in `packages/<name>/`, instead of a repo of thei
 | [`directory`](packages/directory) | A public page of the apps you list on the dashboard, from their own manifests; installable as a launcher |
 | [`runners`](packages/runners) | GitHub Actions runners for an organization or a repository, each for one job, in nook's sandbox |
 | [`push`](packages/push) | Web Push for every app on the server: VAPID keys per app from CI with `NOOK_TOKEN`, send handles for browsers, scheduled pushes |
+| [`reports`](packages/reports) | Error reports from every app on the server: repeats grouped into one problem, a notice for new ones, read behind your nook login |
 | [`sveltia-additions`](packages/sveltia-additions) | Sveltia CMS Additions (users and roles, entry locks, comments, shared credentials) self-hosted: Sveltia's own worker, unchanged, on workerd |
 | [`netbird`](packages/netbird) | [NetBird](https://netbird.io), a private network between your devices over WireGuard: its server and dashboard, built from its source as one process on one port |
 
