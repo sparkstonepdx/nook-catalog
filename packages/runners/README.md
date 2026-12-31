@@ -1,6 +1,6 @@
 # runners
 
-GitHub Actions runners on a nook server, for an organization or one repository. Each runner takes one job in a fresh folder, then is replaced, so nothing carries over between jobs and nothing stays registered when it stops.
+GitHub Actions runners on a nook server, for an organization or one repository. Each runner takes one job in a fresh folder, then is replaced, so only downloads carry over between jobs and nothing stays registered when it stops.
 
 Install it from the nook store with:
 
@@ -26,6 +26,7 @@ Jobs run as the app's own user in nook's sandbox:
 - **Doesn't work:** no Docker (`container:` jobs, `services:`), no root (`sudo`, `apt-get install`). Build tools come from Debian packages unpacked without root instead (below).
 - **Its own home:** `HOME` is a folder inside the job's, removed with it, so what a job writes to `~` (`~/.npmrc`, `~/.gitconfig`, `~/setup-pnpm`) never reaches the next job.
 - **Shared tool cache:** `RUNNER_TOOL_CACHE` is shared by all of the app's runners, so `setup-node` and friends download a version once.
+- **Shared Go and pnpm downloads:** all jobs use one Go module cache, one Go build cache and one pnpm store, in `data/runners/cache/`. Turn off GitHub's own cache for these, or each job also downloads and unpacks a second copy: `cache: false` on `setup-go`, and no `cache: pnpm` on `setup-node`. The folder grows over time. To empty it, run a job with `go clean -cache -modcache` and `pnpm store prune` while no other jobs are running.
 - **Fixed ports:** two jobs at once that both want the same fixed port collide; use `RUNNERS=1` for those repositories, or pick ports from the environment.
 
 ## Build tools

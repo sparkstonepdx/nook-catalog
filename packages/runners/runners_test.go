@@ -280,3 +280,48 @@ func TestJobEnvHomeIsTheJobs(t *testing.T) {
 		t.Fatalf("want one HOME, got %d: %v", homes, env)
 	}
 }
+
+// Go's module cache is read-only folders: left in a slot by an earlier job, one stopped the slot from ever registering again.
+func TestFreshCopyReplacesReadOnlyFolders(t *testing.T) {
+	base, slotFolder := t.TempDir(), filepath.Join(t.TempDir(), "0")
+	runner := filepath.Join(base, "run.sh")
+	if err := os.WriteFile(runner, []byte("#!/bin/sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	module := filepath.Join(slotFolder, "_home", "go", "pkg", "mod", "websocket@v1.8.17")
+	if err := os.MkdirAll(module, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(module, "frame.go"), nil, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(module, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(module, 0o755) }) // so a failure here doesn't also fail TempDir's own cleanup
+
+	if err := freshCopy(base, slotFolder); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(slotFolder, "_home")); !os.IsNotExist(err) {
+		t.Fatalf("the earlier job's home is still there: %v", err)
+	}
+	if info, err := os.Stat(runner); err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatalf("the unpacked runner changed: %v %v", info, err)
+	}
+}
+
+func TestJobEnvSharesDownloads(t *testing.T) {
+	data := t.TempDir()
+	env := (&supervisor{cfg: config{Data: data}}).jobEnv("/jobs/1/_home")
+	for name, folder := range map[string]string{
+		"GOMODCACHE":            "cache/go/mod",
+		"GOCACHE":               "cache/go/build",
+		"npm_config_store_dir":  "cache/pnpm",
+		"pnpm_config_store_dir": "cache/pnpm",
+	} {
+		if want := name + "=" + filepath.Join(data, folder); !slices.Contains(env, want) {
+			t.Errorf("job env has no %s: %v", want, env)
+		}
+	}
+}
