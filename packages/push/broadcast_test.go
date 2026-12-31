@@ -18,7 +18,7 @@ func TestBroadcast(t *testing.T) {
 	call(s, "POST", "/v1/subscribe/wordbag", "", subJSON(browser, "https://fcm.googleapis.com/fcm/send/other-app"))
 
 	announcement := `{"id":"notices/water-main","payload":{"title":"Water is off on Glisan"}}`
-	if w := call(s, "POST", "/v1/broadcast", "", announcement); w.Code != 401 {
+	if w := call(s, "POST", "/v1/broadcast", "", announcement); w.Code != 403 {
 		t.Fatalf("broadcast without a token: %d", w.Code)
 	}
 	if w := call(s, "POST", "/v1/broadcast", "neighbors", `{"payload":1}`); w.Code != 400 {
@@ -56,5 +56,36 @@ func TestBroadcast(t *testing.T) {
 	call(s, "POST", "/v1/broadcast", "neighbors", `{"id":"news/new-year","payload":1}`)
 	if _, kept := s.st.Broadcasts["neighbors"]["notices/water-main"]; kept {
 		t.Fatal("an id older than broadcastMemory was kept")
+	}
+}
+
+// Tokens made on the nook dashboard: nook checks them and says what each is for and what it may do.
+func TestBroadcastWithDashboardToken(t *testing.T) {
+	s, fp := setup(t)
+	call(s, "GET", "/v1/config", "neighbors", "")
+	call(s, "POST", "/v1/subscribe/neighbors", "", subJSON(newBrowser(t), "https://fcm.googleapis.com/fcm/send/1"))
+
+	if w := call(s, "OPTIONS", "/v1/broadcast", "", ""); w.Code != 204 || !strings.Contains(w.Header().Get("Access-Control-Allow-Headers"), "Authorization") {
+		t.Fatalf("a browser's preflight: %d %v", w.Code, w.Header())
+	}
+	send := func(id, madeFor, scopes, query string) int {
+		return call(s, "POST", "/v1/broadcast"+query, "", `{"id":"`+id+`","payload":{"title":"Hello"}}`,
+			"X-Nook-Token-For", madeFor, "X-Nook-Token-Scopes", scopes).Code
+	}
+	if code := send("a", "app:neighbors", "", ""); code != 403 {
+		t.Fatalf("a token without the scope: %d", code)
+	}
+	if code := send("a", "all", "announce", ""); code != 403 {
+		t.Fatalf("a token for every app that names none: %d", code)
+	}
+	if code := send("a", "app:neighbors", "announce", "?app=wordbag"); code != 202 || len(s.st.Broadcasts["wordbag"]) != 0 {
+		t.Fatalf("one app's token naming another: %d", code)
+	}
+	if code := send("b", "all", "announce", "?app=neighbors"); code != 202 {
+		t.Fatalf("a token for every app: %d", code)
+	}
+	s.runDue()
+	if len(fp.got) != 2 {
+		t.Fatalf("%d pushes went out, want 2", len(fp.got))
 	}
 }

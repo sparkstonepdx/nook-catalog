@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -15,10 +17,34 @@ const broadcastMemory = 180 * 24 * time.Hour
 
 var broadcastIDRE = regexp.MustCompile(`^[A-Za-z0-9/_.:-]{1,200}$`)
 
+// broadcastScope is what a token made on the nook dashboard needs to send one (apps/push.json, "tokens").
+const broadcastScope = "announce"
+
+// broadcaster is the app a request may announce for: the one whose NOOK_TOKEN it carries, or the one a dashboard
+// token with the announce scope was made for. A dashboard token for every app has to name one, with ?app=.
+func broadcaster(r *http.Request) string {
+	if app := r.Header.Get("X-Nook-App"); app != "" {
+		return app
+	}
+	if !slices.Contains(strings.Fields(r.Header.Get("X-Nook-Token-Scopes")), broadcastScope) {
+		return ""
+	}
+	if r.Header.Get("X-Nook-Token-For") == "all" {
+		return r.URL.Query().Get("app")
+	}
+	app, _ := strings.CutPrefix(r.Header.Get("X-Nook-Token-For"), "app:")
+	return app
+}
+
 // POST /v1/broadcast (token): {"id": "notices/water-main", "payload": ..., "ttl"?, "urgency"?, "topic"?}
 // One push to every device subscribed to the app, once per id. It queues a push per device and answers straight away;
 // the scheduler sends them, with its usual retries.
-func (s *server) broadcast(w http.ResponseWriter, r *http.Request, app string) {
+func (s *server) broadcast(w http.ResponseWriter, r *http.Request) {
+	app := broadcaster(r)
+	if !appRE.MatchString(app) {
+		fail(w, 403, "that token can't send announcements: use the app's NOOK_TOKEN, or make one for the app on the nook dashboard with the announce scope")
+		return
+	}
 	var in struct {
 		message
 		ID string `json:"id"`

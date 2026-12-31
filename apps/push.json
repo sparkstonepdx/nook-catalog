@@ -4,12 +4,17 @@
   "description": "Push for every app on this server: Web Push for browsers, and native push for mobile apps (APNs on iOS, FCM and UnifiedPush on Android). Each app's keys and credentials come from its CI with NOOK_TOKEN; devices subscribe and get a handle anyone can notify, now or at a set time. Built for local-first apps with no backend of their own.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/push",
   "license": "MIT",
+  "nook": "1.72.0",
   "kind": "web",
   "site": "push",
   "health": "/v1/health",
   "memory": "64M",
   "binary": "push",
   "auth": "nook-token",
+  "tokens": {
+    "for": ["app", "all"],
+    "scopes": { "announce": "Send a notification to everyone who turned them on" }
+  },
   "open": ["/v1/health", "/v1/subscribe/*", "/v1/subscriptions/*", "/v1/send/*"],
   "env": [
     { "key": "PUSH_SUBJECT", "desc": "A mailto: address push services can reach you at, like mailto:you@example.com", "required": true },

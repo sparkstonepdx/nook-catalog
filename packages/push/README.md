@@ -57,6 +57,8 @@ For an announcement with no one handle to send to (a notice on a website), the a
 
 Each `id` is sent once, and remembered for 180 days, so a deploy can offer everything recent every time and only what's new goes out.
 
+**From an admin page:** make a token on the nook dashboard's **Tokens** page, for the app, with the `announce` scope, and call the same address from the browser with it. That token can do nothing else here, and can be revoked on its own. A token for every app says which with `?app=APP`. This needs nook 1.72 or later, which lets the browser's CORS preflight through.
+
 ## Native apps
 
 Each app brings its own credentials from its build, with `NOOK_TOKEN`. They stay on this server; the app never ships them.
@@ -101,7 +103,7 @@ Or post `{"apns": {"token", "sandbox"?}}` / `{"fcm": {"token"}}` yourself.
 |---|---|---|
 | `GET /v1/config` | token | the app's public key and URLs; makes the key pair the first time |
 | `PUT /v1/keys` | token | bring an existing key pair; `?replace=1` if browsers are subscribed with another |
-| `POST /v1/broadcast` | token | `{id, payload, topic?, ttl?, urgency?}` to every device subscribed to the app → 202 `{queued}`; the same `id` again → 200 `{alreadySent}`. Payload up to 2800 bytes |
+| `POST /v1/broadcast` | token, or a dashboard token with `announce` | `{id, payload, topic?, ttl?, urgency?}` to every device subscribed to the app → 202 `{queued}`; the same `id` again → 200 `{alreadySent}`. Payload up to 2800 bytes |
 | `GET /v1/stats` | token | subscriptions (by kind) and scheduled pushes for the app |
 | `PUT /v1/native/apns` | token | `{teamId, keyId, key, bundleId}`; `DELETE` removes them |
 | `PUT /v1/native/fcm` | token | the Firebase service account JSON; `DELETE` removes it |
