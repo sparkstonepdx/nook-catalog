@@ -145,9 +145,30 @@ func unpack(archive, dir string) error {
 	return os.Rename(tmp, dir)
 }
 
+const ownerOnly = 0o700
+
+// removeFolder deletes a job's folder, read-only folders in it included. Go makes every folder in its module cache
+// read-only, and nothing can be deleted from one until it's writable again. Only folders are changed: the files are
+// hard links shared with the unpacked runner and the pnpm store.
+func removeFolder(dir string) error {
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return os.Chmod(p, ownerOnly)
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return os.RemoveAll(dir)
+}
+
 // freshCopy makes dst a hard-linked copy of src: a new folder for one job, sharing the runner's files.
 func freshCopy(src, dst string) error {
-	if err := os.RemoveAll(dst); err != nil {
+	if err := removeFolder(dst); err != nil {
 		return err
 	}
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {

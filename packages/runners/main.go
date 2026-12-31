@@ -169,11 +169,19 @@ func randomSuffix() string {
 // jobEnv is all a job sees: not GITHUB_TOKEN or anything else the supervisor was given.
 // HOME is the job's own folder, so what a job writes there (~/.npmrc, ~/.gitconfig, ~/setup-pnpm) goes with it:
 // a shared HOME let one job's registry login break every later job's installs.
+// Downloads are shared instead (cache/), so each job doesn't fetch every Go module and pnpm package again. Go and pnpm
+// both let several jobs use one cache at once.
 func (s *supervisor) jobEnv(home string) []string {
 	keep := []string{"USER", "LANG", "TZ", "SITE", "SITE_HOST", "HOST"}
+	cache := filepath.Join(s.cfg.Data, "cache")
+	pnpmStore := filepath.Join(cache, "pnpm")
 	out := append(s.tools.env("/usr/local/bin:/usr/bin:/bin"),
 		"RUNNER_TOOL_CACHE="+filepath.Join(s.cfg.Data, "toolcache"), // shared, so setup-node and friends download once
-		"DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1",                   // the runner without libicu
+		"GOMODCACHE="+filepath.Join(cache, "go", "mod"),
+		"GOCACHE="+filepath.Join(cache, "go", "build"),
+		"npm_config_store_dir="+pnpmStore,         // pnpm 10 and older
+		"pnpm_config_store_dir="+pnpmStore,        // pnpm 11 and newer
+		"DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1", // the runner without libicu
 		// .NET's W^X double mapping sizes a memfd up to 2 TiB at startup; nook's units cap a file at 2 GiB
 		// (LimitFSIZE), and a runtime that doesn't clamp to that dies with SIGXFSZ ("File size limit exceeded",
 		// exit 153) before the runner says anything. Without it the JIT writes code pages directly.
@@ -268,7 +276,9 @@ func (s *supervisor) oneJob(ctx context.Context, n int) error {
 			log.Printf("slot %d: removing %s: %v", n, name, err)
 		}
 	}
-	os.RemoveAll(dir)
+	if err := removeFolder(dir); err != nil {
+		log.Printf("slot %d: removing its folder: %v", n, err)
+	}
 	if ctx.Err() != nil {
 		return nil
 	}
