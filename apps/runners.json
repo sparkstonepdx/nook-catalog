@@ -10,6 +10,7 @@
   "health": "/health",
   "memory": "6G",
   "tasks": "4096",
+  "backup": { "skip": ["data/runners"] },
   "cpu": "200%",
   "binary": "runners",
   "listen": "any",
