@@ -97,6 +97,17 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if p == "/v1/broadcast" {
+		// an app's admin page calls this with a token from the dashboard; nook has checked it by now
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+		w.Header().Set("Access-Control-Max-Age", "86400")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(204)
+			return
+		}
+	}
 	parts := strings.Split(strings.Trim(p, "/"), "/")
 	switch {
 	case p == "/v1/health":
@@ -107,6 +118,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.appOnly(w, r, s.putKeys)
 	case p == "/v1/stats" && r.Method == "GET":
 		s.appOnly(w, r, s.stats)
+	case p == "/v1/broadcast" && r.Method == "POST":
+		s.broadcast(w, r)
 	case len(parts) == 3 && parts[1] == "native" && (parts[2] == "apns" || parts[2] == "fcm") && (r.Method == "PUT" || r.Method == "DELETE"):
 		s.appOnly(w, r, func(w http.ResponseWriter, r *http.Request, app string) { s.putNative(w, r, app, parts[2]) })
 	case len(parts) == 3 && parts[1] == "subscribe" && r.Method == "POST":

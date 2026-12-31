@@ -59,13 +59,15 @@ type store struct {
 	Native map[string]*native       `json:"native,omitempty"` // apps' APNs and FCM credentials
 	Subs   map[string]*subscription `json:"subs"`             // by handle
 	Jobs   []*job                   `json:"jobs"`
+	// When each app's broadcasts went out, by app and then id (broadcast.go)
+	Broadcasts map[string]map[string]time.Time `json:"broadcasts,omitempty"`
 }
 
 func openStore(dir string) (*store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &store{path: filepath.Join(dir, "store.json"), Apps: map[string]*appKeys{}, Subs: map[string]*subscription{}, Native: map[string]*native{}}
+	s := &store{path: filepath.Join(dir, "store.json"), Apps: map[string]*appKeys{}, Subs: map[string]*subscription{}, Native: map[string]*native{}, Broadcasts: map[string]map[string]time.Time{}}
 	b, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -84,6 +86,9 @@ func openStore(dir string) (*store, error) {
 	}
 	if s.Native == nil {
 		s.Native = map[string]*native{}
+	}
+	if s.Broadcasts == nil {
+		s.Broadcasts = map[string]map[string]time.Time{}
 	}
 	return s, nil
 }
