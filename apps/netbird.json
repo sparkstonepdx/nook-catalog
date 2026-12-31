@@ -6,7 +6,6 @@
   "repo": "https://github.com/netbirdio/netbird",
   "license": "AGPL-3.0",
   "nook": "1.64.0",
-  "experimental": true,
   "kind": "web",
   "site": "netbird",
   "health": "/oauth2/.well-known/openid-configuration",
