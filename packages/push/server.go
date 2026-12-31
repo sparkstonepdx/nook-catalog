@@ -107,6 +107,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.appOnly(w, r, s.putKeys)
 	case p == "/v1/stats" && r.Method == "GET":
 		s.appOnly(w, r, s.stats)
+	case p == "/v1/broadcast" && r.Method == "POST":
+		s.appOnly(w, r, s.broadcast)
 	case len(parts) == 3 && parts[1] == "native" && (parts[2] == "apns" || parts[2] == "fcm") && (r.Method == "PUT" || r.Method == "DELETE"):
 		s.appOnly(w, r, func(w http.ResponseWriter, r *http.Request, app string) { s.putNative(w, r, app, parts[2]) })
 	case len(parts) == 3 && parts[1] == "subscribe" && r.Method == "POST":
