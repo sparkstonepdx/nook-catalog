@@ -44,9 +44,6 @@
       }
     }
   },
-  "files": {
-    "run": "#!/bin/sh\nexec ./mailrelay\n"
-  },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "mailrelay-",

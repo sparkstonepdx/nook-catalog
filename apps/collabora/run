@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+# coolwsd runs as this app's user, not the package's cool user, with its working folders in data/.
+# No capabilities or mount namespaces in nook's sandbox, so each document is isolated by Landlock instead.
+mkdir -p "$HOME/data/child-roots" "$HOME/data/cache"
+hosts=""
+i=0
+for h in $(echo "$WOPI_HOSTS" | tr ',' ' ') 127.0.0.1; do
+  hosts="$hosts --o:storage.wopi.host[$i]=$(echo "$h" | sed 's/[.]/\\./g')"
+  i=$((i + 1))
+done
+exec /usr/bin/coolwsd --disable-cool-user-checking --port="$PORT" \
+  --o:net.listen=loopback --o:net.proto=IPv4 \
+  --o:ssl.enable=false --o:ssl.termination=true \
+  --o:server_name="$SITE_HOST" \
+  --o:child_root_path="$HOME/data/child-roots" --o:cache_files.path="$HOME/data/cache" \
+  --o:mount_jail_tree=false --o:security.capabilities=false \
+  --o:admin_console.enable=false --o:logging.file[@enable]=false \
+  $hosts

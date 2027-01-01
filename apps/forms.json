@@ -28,9 +28,6 @@
       "desc": "The address those emails come from, on a domain the email service sends for"
     }
   ],
-  "files": {
-    "run": "#!/bin/sh\nexec ./forms\n"
-  },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "forms-",

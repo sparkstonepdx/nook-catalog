@@ -17,7 +17,6 @@
     { "key": "NETBIRD_ADMIN_EMAIL", "desc": "Your login, made on the first start", "required": true },
     { "key": "NETBIRD_ADMIN_PASSWORD", "desc": "Your password (at least 8 characters)", "secret": true, "required": true }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./netbird\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "netbird-",

@@ -23,7 +23,6 @@
     { "key": "NOTIFY_EMAIL", "desc": "Who gets an email about each new problem (needs the email service, like Mail relay)" },
     { "key": "NOTIFY_FROM", "desc": "The address those emails come from, on a domain the email service sends for" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./reports\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "reports-",

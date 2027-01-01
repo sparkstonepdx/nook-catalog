@@ -21,7 +21,6 @@
     { "key": "NPM_URL", "desc": "Public URL of this registry", "default": "https://{site_host}" },
     { "key": "OCI_MAX_MB", "desc": "Largest container image layer, in MB", "default": "2048" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./registry\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "registry-",

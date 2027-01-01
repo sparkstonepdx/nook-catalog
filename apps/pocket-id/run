@@ -1,0 +1,52 @@
+#!/bin/sh
+set -e
+# everything Pocket ID keeps lives in data/, which survives updates
+DATA="$HOME/data"
+mkdir -p "$DATA"
+if [ ! -s "$DATA/encryption-key" ]; then
+  (umask 077; head -c 32 /dev/urandom | base64 > "$DATA/encryption-key")
+fi
+export ENCRYPTION_KEY_FILE="$DATA/encryption-key"
+export APP_URL="https://$SITE_HOST"
+export DB_CONNECTION_STRING="$DATA/db" UPLOAD_PATH="$DATA/uploads" CACHE_PATH="$DATA/cache"
+export TRUST_PROXY=127.0.0.1 VERSION_CHECK_DISABLED=true ANALYTICS_DISABLED=true
+# its internal scheduler listens on a UDP port on loopback: one of its own per install, below nook's app range
+export CLUSTER_ADDRESS=127.0.0.1 CLUSTER_PORT=$((PORT % 10000 + 10000))
+
+# Pocket ID makes whoever opens it first the admin, so make the admin on a private socket before the site answers
+if [ ! -f "$DATA/.admin-made" ]; then
+  case "$ADMIN_USERNAME$ADMIN_EMAIL" in
+    *[!A-Za-z0-9@._+-]*) echo "ADMIN_USERNAME and ADMIN_EMAIL can only have letters, numbers and @ . _ + -" >&2; exit 1 ;;
+  esac
+  SETUP="$DATA/setup.sock"
+  rm -f "$SETUP"
+  UNIX_SOCKET="$SETUP" ./pocket-id &
+  SERVER=$!
+  trap 'kill $SERVER 2>/dev/null || true' EXIT
+  tries=0
+  until curl -fsS --unix-socket "$SETUP" http://localhost/healthz >/dev/null 2>&1; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 60 ] || ! kill -0 "$SERVER" 2>/dev/null; then
+      echo "Pocket ID didn't start for its first setup" >&2
+      exit 1
+    fi
+    sleep 1
+  done
+  if curl -fsS --unix-socket "$SETUP" http://localhost/api/signup/setup >/dev/null 2>&1; then
+    curl -sS --fail-with-body --unix-socket "$SETUP" -H 'Content-Type: application/json' -d "{\"username\":\"$ADMIN_USERNAME\",\"email\":\"$ADMIN_EMAIL\",\"firstName\":\"$ADMIN_USERNAME\"}" -o "$DATA/setup.out" http://localhost/api/signup/setup || { cat "$DATA/setup.out" >&2; echo >&2; rm -f "$DATA/setup.out"; exit 1; }
+    rm -f "$DATA/setup.out"
+  fi
+  kill "$SERVER"
+  wait "$SERVER" || true
+  trap - EXIT
+  rm -f "$SETUP"
+  touch "$DATA/.admin-made"
+  PRINT_LOGIN_LINK=yes
+fi
+
+# a link that signs the admin in once, to add a passkey: on the first start, and whenever PRINT_LOGIN_LINK is yes
+if [ "${PRINT_LOGIN_LINK:-no}" = yes ]; then
+  ./pocket-id one-time-access-token "$ADMIN_USERNAME"
+fi
+export HOST=127.0.0.1
+exec ./pocket-id

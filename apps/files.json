@@ -21,7 +21,6 @@
     { "key": "FILES_MAX_MB", "desc": "Largest upload in MB, up to 2047", "default": "2047" },
     { "key": "FILES_URL", "desc": "Public URL of this site, for the links uploads and shares return", "default": "https://{site_host}" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./files\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "files-",

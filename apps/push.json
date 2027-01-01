@@ -16,7 +16,6 @@
     { "key": "PUSH_SENDS_PER_HOUR", "desc": "Pushes one handle can get an hour, sent and scheduled together", "default": "60" },
     { "key": "PUSH_ENDPOINT_HOSTS", "desc": "Web Push services beyond the usual ones, comma-separated: your own ntfy's host, for UnifiedPush on Android" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./push\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "push-",

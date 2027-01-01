@@ -13,7 +13,6 @@
   "env": [
     { "key": "ADMIN_SECRET", "desc": "At least 32 random characters (openssl rand -base64 32); keep it in a password manager. It opens the setup wizard and protects the key stored secrets are encrypted with", "secret": true, "required": true }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./sveltia-additions\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "sveltia-additions-",

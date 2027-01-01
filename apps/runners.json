@@ -21,7 +21,6 @@
     { "key": "RUNNER_LABELS", "desc": "Labels besides self-hosted, Linux and the architecture, comma-separated", "default": "nook" },
     { "key": "TOOLS", "desc": "Debian packages every job gets, unpacked into the app's folder without root: build-essential unzip openjdk-17-jdk-headless. A job can add more with nook-tools add" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./runners\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "runners-",

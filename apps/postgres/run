@@ -1,0 +1,13 @@
+#!/bin/sh
+# PostgreSQL {version} as a nook app: its cluster in data/pg, owned by this app's user, on $PORT (127.0.0.1 only)
+# and a socket only this user can reach, for the provision scripts.
+set -eu
+BIN=/usr/lib/postgresql/{version}/bin
+DATA="$HOME/data/pg"
+SOCK="$HOME/data/run"
+mkdir -p "$SOCK"
+chmod 700 "$SOCK"
+if [ ! -s "$DATA/PG_VERSION" ]; then
+  "$BIN/initdb" -D "$DATA" -U "$(id -un)" --auth-local=peer --auth-host=scram-sha-256 -E UTF8 --locale=C.UTF-8 >/dev/null
+fi
+exec "$BIN/postgres" -D "$DATA" -k "$SOCK" -p "$PORT" -c listen_addresses=127.0.0.1 -c unix_socket_permissions=0700
