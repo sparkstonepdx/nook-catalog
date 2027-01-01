@@ -1,0 +1,1059 @@
+{
+  "generated": "2027-01-01T09:30:32Z",
+  "apps": [
+    {
+      "id": "collabora",
+      "name": "Collabora Online",
+      "description": "Edit Word, Excel and PowerPoint files in your browser, on your own or with other people. It opens the documents you keep in OpenCloud, so install that too. It's built on LibreOffice and comes from Collabora's own packages.",
+      "homepage": "https://www.collaboraonline.com/code/",
+      "license": "MPL-2.0",
+      "version": "CODE",
+      "kind": "web",
+      "site": "office",
+      "health": "/hosting/discovery",
+      "memory": "2G",
+      "env": [
+        {
+          "key": "WOPI_HOSTS",
+          "desc": "The address of the app that keeps your files, like cloud.example.com. Only that app can open documents here",
+          "required": true
+        }
+      ],
+      "files": {
+        "run": "#!/bin/sh\nset -e\n# coolwsd runs as this app's user, not the package's cool user, with its working folders in data/.\n# No capabilities or mount namespaces in nook's sandbox, so each document is isolated by Landlock instead.\nmkdir -p \"$HOME/data/child-roots\" \"$HOME/data/cache\"\nhosts=\"\"\ni=0\nfor h in $(echo \"$WOPI_HOSTS\" | tr ',' ' ') 127.0.0.1; do\n  hosts=\"$hosts --o:storage.wopi.host[$i]=$(echo \"$h\" | sed 's/[.]/\\\\./g')\"\n  i=$((i + 1))\ndone\nexec /usr/bin/coolwsd --disable-cool-user-checking --port=\"$PORT\" \\\n  --o:net.listen=loopback --o:net.proto=IPv4 \\\n  --o:ssl.enable=false --o:ssl.termination=true \\\n  --o:server_name=\"$SITE_HOST\" \\\n  --o:child_root_path=\"$HOME/data/child-roots\" --o:cache_files.path=\"$HOME/data/cache\" \\\n  --o:mount_jail_tree=false --o:security.capabilities=false \\\n  --o:admin_console.enable=false --o:logging.file[@enable]=false \\\n  $hosts\n"
+      },
+      "apt": {
+        "packages": [
+          "coolwsd",
+          "code-brand"
+        ],
+        "repo": "collabora"
+      },
+      "mask": [
+        "coolwsd"
+      ]
+    },
+    {
+      "id": "directory",
+      "name": "Directory",
+      "description": "Make a public page that lists your apps. You choose the apps on your nook dashboard, and each one shows its own icon, name and screenshots. People can add the page to their home screen and open your apps from there.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/directory",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT",
+      "version": "v0.3.0",
+      "kind": "web",
+      "site": "apps",
+      "health": "/health",
+      "memory": "64M",
+      "env": [
+        {
+          "key": "DIRECTORY_TITLE",
+          "desc": "The heading at the top of the page",
+          "default": "Apps"
+        },
+        {
+          "key": "DIRECTORY_INTRO",
+          "desc": "A line of text under the heading"
+        },
+        {
+          "key": "DIRECTORY_SOURCE",
+          "desc": "Where the list of apps comes from: your dashboard's address, then /api/v1/directory",
+          "default": "{dashboard_url}/api/v1/directory"
+        }
+      ],
+      "binary": "directory",
+      "files": {
+        "run": "#!/bin/sh\nexec ./directory\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/directory-v0.3.0/directory_v0.3.0_linux_amd64.tar.gz",
+          "sha256": "567c74bce9c18944615fe23573264698b5bd72899960ca92d8571607df487e49",
+          "format": "tar.gz"
+        },
+        "arm64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/directory-v0.3.0/directory_v0.3.0_linux_arm64.tar.gz",
+          "sha256": "b422a7baf067d856715c853aaf3ef7fa603a2273674883633f1b1cecc2988777",
+          "format": "tar.gz"
+        }
+      }
+    },
+    {
+      "id": "files",
+      "name": "Files",
+      "description": "Keeps the files your apps give people, like installers and Android apps. Your builds upload them, and anyone with a nook login can download them. A website's CMS can keep its photos and documents here too, over S3. Make a file public to give it a link that works for everyone, or share it with a link that stops working on a date you choose.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/files",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT",
+      "version": "v0.7.0",
+      "nook": "1.86.0",
+      "kind": "web",
+      "full": {
+        "id": "files",
+        "name": "Files",
+        "description": "Keeps the files your apps give people, like installers and Android apps. Your builds upload them, and anyone with a nook login can download them. A website's CMS can keep its photos and documents here too, over S3. Make a file public to give it a link that works for everyone, or share it with a link that stops working on a date you choose.",
+        "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/files",
+        "repo": "https://github.com/sparkstonepdx/nook-catalog",
+        "license": "MIT",
+        "version": "v0.7.0",
+        "nook": "1.86.0",
+        "kind": "web",
+        "site": "files",
+        "health": "/health",
+        "auth": "nook-login",
+        "open": [
+          "/p/*",
+          "/s/*",
+          "/health"
+        ],
+        "ownTokens": true,
+        "tokens": {
+          "for": [
+            "app",
+            "name"
+          ],
+          "scopes": {
+            "read": "List and download files",
+            "write": "Upload, delete and share files"
+          }
+        },
+        "memory": "128M",
+        "env": [
+          {
+            "key": "FILES_MAX_MB",
+            "desc": "Largest upload in MB, up to 2047",
+            "default": "2047"
+          },
+          {
+            "key": "FILES_URL",
+            "desc": "Public URL of this site, for the links uploads and shares return",
+            "default": "https://{site_host}"
+          }
+        ],
+        "binary": "files",
+        "files": {
+          "run": "#!/bin/sh\nexec ./files\n"
+        },
+        "artifacts": {
+          "amd64": {
+            "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/files-v0.7.0/files_v0.7.0_linux_amd64.tar.gz",
+            "sha256": "3ae6bd8a4eae6db57e33687275adb8028e4d7b17595a2e26d20397bb4bf30b23",
+            "format": "tar.gz"
+          },
+          "arm64": {
+            "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/files-v0.7.0/files_v0.7.0_linux_arm64.tar.gz",
+            "sha256": "bdfa9922ff05f8bb2f1e606836ebdda5006ed55d22add008fbbc1724262ef93b",
+            "format": "tar.gz"
+          }
+        }
+      }
+    },
+    {
+      "id": "formlify",
+      "name": "Formlify",
+      "description": "Add forms to a static site. Mark a form with \u003cform netlify\u003e, which works on Netlify too, or with \u003cform formlify\u003e. Messages are kept in files on your server. Read them on a page or download them as a CSV, and get an email, a notification or a webhook for each one.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/formlify",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT",
+      "version": "v0.3.0",
+      "kind": "web",
+      "site": "formlify",
+      "health": "/healthz",
+      "auth": "nook-login",
+      "memory": "64M",
+      "needs": [
+        "email?",
+        "notify?"
+      ],
+      "env": [
+        {
+          "key": "NOTIFY_EMAIL",
+          "desc": "The email address to tell about each message. This needs an email app, like Mail relay"
+        },
+        {
+          "key": "NOTIFY_FROM",
+          "desc": "The address those emails come from. Your email app has to be able to send from its domain"
+        },
+        {
+          "key": "NOTIFY_WEBHOOK",
+          "desc": "A web address to send each message to as JSON, for Slack, Discord, n8n or your own program"
+        }
+      ],
+      "binary": "formlify",
+      "files": {
+        "publish.sh": "#!/bin/sh\nexec ./formlify publish\n",
+        "run": "#!/bin/sh\nexec ./formlify\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/formlify-v0.3.0/formlify_v0.3.0_linux_amd64.tar.gz",
+          "sha256": "73a5d55c02114c589987384b4806ead190a58dee6738721508ca893a4e038364",
+          "format": "tar.gz"
+        },
+        "arm64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/formlify-v0.3.0/formlify_v0.3.0_linux_arm64.tar.gz",
+          "sha256": "ca80e7bcc348a2ea7fc77b22a21c24553c7a807152e5b4c3c8cc1436366161b3",
+          "format": "tar.gz"
+        }
+      },
+      "provides": {
+        "formlify": {
+          "desc": "takes the site's Netlify-style forms",
+          "publish": "./publish.sh",
+          "posts": true
+        }
+      }
+    },
+    {
+      "id": "forms",
+      "name": "Forms",
+      "description": "Make forms and collect answers, like Google Forms, on your own server. Build a form, then share its link. Anyone with the link can answer, but only people with a nook login can see the answers. Read them as a summary, a table or a CSV.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/forms",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT",
+      "version": "v0.1.0",
+      "kind": "web",
+      "site": "forms",
+      "health": "/healthz",
+      "auth": "nook-login",
+      "open": [
+        "/f/*",
+        "/healthz"
+      ],
+      "memory": "64M",
+      "needs": [
+        "email?",
+        "notify?"
+      ],
+      "env": [
+        {
+          "key": "NOTIFY_EMAIL",
+          "desc": "The email address to tell about each answer. This needs an email app, like Mail relay"
+        },
+        {
+          "key": "NOTIFY_FROM",
+          "desc": "The address those emails come from. Your email app has to be able to send from its domain"
+        }
+      ],
+      "binary": "forms",
+      "files": {
+        "run": "#!/bin/sh\nexec ./forms\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/forms-v0.1.0/forms_v0.1.0_linux_amd64.tar.gz",
+          "sha256": "efbfb7304147e1e77f5a75b02ae4edfe5b30909397502c12969c608fb705cd5d",
+          "format": "tar.gz"
+        },
+        "arm64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/forms-v0.1.0/forms_v0.1.0_linux_arm64.tar.gz",
+          "sha256": "b7e2cf27afe43e0a643915e1ed1a35698e42f136fca7b721403ef5c5df336d6e",
+          "format": "tar.gz"
+        }
+      }
+    },
+    {
+      "id": "goatcounter",
+      "name": "GoatCounter",
+      "description": "See how many people visit your site, without tracking them. It shows which pages they read, which sites they came from and their screen sizes.",
+      "homepage": "https://www.goatcounter.com",
+      "repo": "https://github.com/arp242/goatcounter",
+      "screenshots": [
+        {
+          "path": "images/goatcounter/pages.png",
+          "sha256": "d7513e2a642f060dcd3e3f1888e52e49590da244a21d75a85c01e473e1b57c70",
+          "alt": "A week of page views, one chart per page",
+          "width": 1280,
+          "height": 800
+        },
+        {
+          "path": "images/goatcounter/sources.png",
+          "sha256": "d813ddc0fc869025361f900d06063795c464ce6a6291e8e64f4afeb4595fe579",
+          "alt": "Total visits, top referrers, browsers and systems",
+          "width": 1280,
+          "height": 800
+        }
+      ],
+      "license": "EUPL-1.2",
+      "version": "v2.7.0",
+      "kind": "web",
+      "site": "stats",
+      "health": "/status",
+      "memory": "128M",
+      "env": [
+        {
+          "key": "GC_ADMIN_EMAIL",
+          "desc": "The email address you'll log in with",
+          "required": true
+        },
+        {
+          "key": "GC_ADMIN_PASSWORD",
+          "desc": "The password you'll log in with. Use at least 8 characters. To change it later, use GoatCounter, not this setting",
+          "secret": true,
+          "required": true
+        }
+      ],
+      "binary": "goatcounter",
+      "files": {
+        "run": "#!/bin/sh\nset -e\n# not GOATCOUNTER_*: GoatCounter reads those as its own flags and refuses names it doesn't know\nmkdir -p \"$HOME/data\"\nDB=\"sqlite+$HOME/data/goatcounter.sqlite3\"\n# make the site and its login before serving: until a site exists, GoatCounter offers anyone a sign-up form\nif [ ! -f \"$HOME/data/goatcounter.sqlite3\" ]; then\n  ./goatcounter db create site -createdb -db \"$DB\" -vhost \"$SITE_HOST\" -user.email \"$GC_ADMIN_EMAIL\" -user.password \"$GC_ADMIN_PASSWORD\"\nfi\nexec ./goatcounter serve -automigrate -listen \"127.0.0.1:$PORT\" -tls http -db \"$DB\"\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/arp242/goatcounter/releases/download/v2.7.0/goatcounter-v2.7.0-linux-amd64.gz",
+          "sha256": "98d221cb9c8ef2bf76d8daa9cca647839f8d8b0bb5bc7400ff9337c5da834511",
+          "format": "gz"
+        },
+        "arm64": {
+          "url": "https://github.com/arp242/goatcounter/releases/download/v2.7.0/goatcounter-v2.7.0-linux-arm64.gz",
+          "sha256": "ff5b2670b858bbe48802dfdc74130b6dcde2de9f5c1229b838eb9132769307dd",
+          "format": "gz"
+        }
+      }
+    },
+    {
+      "id": "mailrelay",
+      "name": "Mail relay",
+      "description": "Let every app on your server send email through one account. Use Amazon SES, SendGrid, Fastmail or any other provider with an SMTP login. Apps never see that login: each gets its own. They can only send from your domains, and each app has an hourly limit.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/mailrelay",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT",
+      "version": "v0.2.0",
+      "kind": "service",
+      "site": "mail",
+      "memory": "64M",
+      "env": [
+        {
+          "key": "SMTP_HOST",
+          "desc": "Your provider's SMTP server. For Amazon SES: email-smtp.REGION.amazonaws.com, like email-smtp.us-west-2.amazonaws.com. For SendGrid: smtp.sendgrid.net. It uses port 587 unless you add another",
+          "required": true
+        },
+        {
+          "key": "SMTP_USERNAME",
+          "desc": "For Amazon SES: the SMTP username from SES \u003e SMTP settings, not an access key. For SendGrid: the word apikey",
+          "required": true
+        },
+        {
+          "key": "SMTP_PASSWORD",
+          "desc": "For Amazon SES: the SMTP password from the same page. For SendGrid: an API key that has Mail Send",
+          "secret": true,
+          "required": true
+        },
+        {
+          "key": "FROM_DOMAINS",
+          "desc": "The domains your apps can send from, like example.com. This includes their subdomains",
+          "required": true
+        },
+        {
+          "key": "SENDS_PER_HOUR",
+          "desc": "How many people one app can email each hour",
+          "default": "200"
+        }
+      ],
+      "binary": "mailrelay",
+      "files": {
+        "run": "#!/bin/sh\nexec ./mailrelay\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/mailrelay-v0.2.0/mailrelay_v0.2.0_linux_amd64.tar.gz",
+          "sha256": "14e4ccd8c837acfc92fc318a536b2abaf96093c26e0fd007a1ad6667e4138f8e",
+          "format": "tar.gz"
+        },
+        "arm64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/mailrelay-v0.2.0/mailrelay_v0.2.0_linux_arm64.tar.gz",
+          "sha256": "0f1057f2d601d73c5d7fdbe9e05437e321c97af8fe75968bd37b8f9623d2698c",
+          "format": "tar.gz"
+        }
+      },
+      "provides": {
+        "email": {
+          "desc": "sends through your SMTP login (Amazon SES, SendGrid or any provider)",
+          "env": {
+            "SMTP_URL": "smtp://nook:{token}@{host}:{port}"
+          }
+        }
+      }
+    },
+    {
+      "id": "netbird",
+      "name": "NetBird",
+      "description": "Connect your devices and servers in a private network. Reach your NAS, your home network or a server from anywhere, and choose who can reach what. Each person has their own login. This is the server and its dashboard. You also install NetBird's own app on each device and give it this site's address. It uses WireGuard.",
+      "homepage": "https://netbird.io",
+      "repo": "https://github.com/netbirdio/netbird",
+      "license": "AGPL-3.0",
+      "version": "v0.86.0",
+      "nook": "1.64.0",
+      "kind": "web",
+      "full": {
+        "id": "netbird",
+        "name": "NetBird",
+        "description": "Connect your devices and servers in a private network. Reach your NAS, your home network or a server from anywhere, and choose who can reach what. Each person has their own login. This is the server and its dashboard. You also install NetBird's own app on each device and give it this site's address. It uses WireGuard.",
+        "homepage": "https://netbird.io",
+        "repo": "https://github.com/netbirdio/netbird",
+        "license": "AGPL-3.0",
+        "version": "v0.86.0",
+        "nook": "1.64.0",
+        "kind": "web",
+        "site": "netbird",
+        "health": "/oauth2/.well-known/openid-configuration",
+        "grpc": true,
+        "ports": [
+          "3478/udp"
+        ],
+        "memory": "512M",
+        "env": [
+          {
+            "key": "NETBIRD_ADMIN_EMAIL",
+            "desc": "The email address you'll log in with. Changing it here later does nothing",
+            "required": true
+          },
+          {
+            "key": "NETBIRD_ADMIN_PASSWORD",
+            "desc": "The password you'll log in with. Use at least 8 characters. To change it later, use NetBird, not this setting",
+            "secret": true,
+            "required": true
+          }
+        ],
+        "binary": "netbird",
+        "files": {
+          "run": "#!/bin/sh\nexec ./netbird\n"
+        },
+        "artifacts": {
+          "amd64": {
+            "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/netbird-v0.86.0/netbird_v0.86.0_linux_amd64.tar.gz",
+            "sha256": "c658431ac5e701bd389c75c30369fa27ccca67ade1f9c48709df4d0181e5a717",
+            "format": "tar.gz"
+          },
+          "arm64": {
+            "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/netbird-v0.86.0/netbird_v0.86.0_linux_arm64.tar.gz",
+            "sha256": "e57f4661015c81e5c340b7e17ebe9f75ddb912d1265c8c68dac479f93954ca27",
+            "format": "tar.gz"
+          }
+        }
+      }
+    },
+    {
+      "id": "ntfy",
+      "name": "ntfy",
+      "description": "Send notifications to your phone or computer from any script or app. One web request sends one. It's private unless you open it: people need a login, and apps need their own token, to read or send.",
+      "homepage": "https://ntfy.sh",
+      "repo": "https://github.com/binwiederhier/ntfy",
+      "license": "Apache-2.0 / GPL-2.0",
+      "version": "v2.41.0",
+      "kind": "web",
+      "site": "ntfy",
+      "health": "/v1/health",
+      "memory": "128M",
+      "env": [
+        {
+          "key": "NTFY_BASE_URL",
+          "desc": "This site's public address",
+          "default": "https://{site_host}"
+        },
+        {
+          "key": "LOGIN_USER",
+          "desc": "The username you'll use in the ntfy app and on its web page",
+          "default": "admin"
+        },
+        {
+          "key": "LOGIN_PASSWORD",
+          "desc": "The password you'll use there. Without one you can't log in, and only apps you connect can use ntfy",
+          "secret": true
+        },
+        {
+          "key": "NTFY_AUTH_DEFAULT_ACCESS",
+          "desc": "What people without a login can do: deny-all, read-only, write-only or read-write. Anything except deny-all makes every topic public",
+          "default": "deny-all"
+        }
+      ],
+      "binary": "ntfy",
+      "files": {
+        "deprovision.sh": "#!/bin/sh\n# Called by nook when a notify binding goes: its login and tokens go; the topic's messages stay until they expire.\nset -eu\nexport NTFY_AUTH_FILE=\"$HOME/data/ntfy/auth.db\"\n./ntfy user del \"nook-$1\" \u003e/dev/null 2\u003e\u00261 || true\n",
+        "provision.sh": "#!/bin/sh\n# Called by nook when an app is bound to notify: a topic named after the app, and a login (nook-APP) that may only\n# publish to it. Subscribe to the topic in the ntfy app to get what it sends.\nset -eu\nAPP=\"$1\"\nU=\"nook-$APP\"\nexport NTFY_AUTH_FILE=\"$HOME/data/ntfy/auth.db\"\nmkdir -p \"$HOME/data/ntfy\"\nif ! ./ntfy user list 2\u003e\u00261 | grep -q \"^user $U \"; then\n  NTFY_PASSWORD=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n') ./ntfy user add \"$U\" \u003e/dev/null\nfi\n./ntfy access \"$U\" \"$APP\" write-only \u003e/dev/null\nTOKEN=$(./ntfy token add \"$U\" 2\u003e\u00261 | grep -o 'tk_[A-Za-z0-9]*' | head -n 1)\nif [ -z \"$TOKEN\" ]; then\n  echo \"ntfy didn't make a token for $U\" \u003e\u00262\n  exit 1\nfi\necho \"NOTIFY_URL=http://127.0.0.1:$PORT/$APP\"\necho \"NOTIFY_TOKEN=$TOKEN\"\n",
+        "run": "#!/bin/sh\nset -e\nmkdir -p \"$HOME/data/ntfy/attachments\"\nexport NTFY_LISTEN_HTTP=\"127.0.0.1:$PORT\"\nexport NTFY_BEHIND_PROXY=true\nexport NTFY_CACHE_FILE=\"$HOME/data/ntfy/cache.db\"\nexport NTFY_AUTH_FILE=\"$HOME/data/ntfy/auth.db\"\nexport NTFY_ATTACHMENT_CACHE_DIR=\"$HOME/data/ntfy/attachments\"\nexport NTFY_AUTH_DEFAULT_ACCESS=\"${NTFY_AUTH_DEFAULT_ACCESS:-deny-all}\"\nif [ -n \"${LOGIN_PASSWORD:-}\" ]; then\n  LOGIN_USER=\"${LOGIN_USER:-admin}\"\n  if ./ntfy user list 2\u003e\u00261 | grep -q \"^user $LOGIN_USER \"; then\n    NTFY_PASSWORD=\"$LOGIN_PASSWORD\" ./ntfy user change-pass \"$LOGIN_USER\" \u003e/dev/null\n  else\n    NTFY_PASSWORD=\"$LOGIN_PASSWORD\" ./ntfy user add --role=admin \"$LOGIN_USER\" \u003e/dev/null\n  fi\nfi\nunset LOGIN_PASSWORD\nexec ./ntfy serve\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/binwiederhier/ntfy/releases/download/v2.41.0/ntfy_2.41.0_linux_amd64.tar.gz",
+          "sha256": "6ae74a3d33d939d02c771c13804b4dbced9120803c48663f0c2c3b0f837a53c6",
+          "format": "tar.gz"
+        },
+        "arm64": {
+          "url": "https://github.com/binwiederhier/ntfy/releases/download/v2.41.0/ntfy_2.41.0_linux_arm64.tar.gz",
+          "sha256": "34638ca9321b99c837f402f24673794df9a5f9c8da93e6c8bff8a7726222990e",
+          "format": "tar.gz"
+        }
+      },
+      "provides": {
+        "notify": {
+          "desc": "a topic named after each bound app, and a login that may only publish to it",
+          "env": {
+            "NOTIFY_TOKEN": "",
+            "NOTIFY_URL": ""
+          },
+          "provision": "./provision.sh",
+          "deprovision": "./deprovision.sh"
+        }
+      }
+    },
+    {
+      "id": "opencloud",
+      "name": "OpenCloud",
+      "description": "Keep and share your team's files. Folders stay in sync with apps for computers and phones. Connect Collabora Online to edit office documents in the browser too. It doesn't need a database.",
+      "homepage": "https://opencloud.eu",
+      "repo": "https://github.com/opencloud-eu/opencloud",
+      "license": "Apache-2.0",
+      "version": "v9.3.0",
+      "kind": "web",
+      "site": "cloud",
+      "listen": "any",
+      "memory": "1G",
+      "env": [
+        {
+          "key": "OC_ADMIN_PASSWORD",
+          "desc": "The password for the user called admin. To change it later, use OpenCloud, not this setting",
+          "secret": true,
+          "required": true
+        },
+        {
+          "key": "COLLABORA_URL",
+          "desc": "The address of Collabora Online, like https://office.example.com. Leave it empty if you don't need to edit office documents"
+        }
+      ],
+      "binary": "opencloud",
+      "files": {
+        "csp.sh": "#!/bin/sh\n# OpenCloud's content security policy with Collabora's address allowed in frames\ncat \u003c\u003cEOF\ndirectives:\n  child-src: [\"'self'\"]\n  connect-src: [\"'self'\", \"blob:\"]\n  default-src: [\"'none'\"]\n  font-src: [\"'self'\"]\n  frame-ancestors: [\"'self'\"]\n  frame-src: [\"'self'\", \"blob:\", \"$1/\"]\n  img-src: [\"'self'\", \"data:\", \"blob:\", \"$1/\"]\n  manifest-src: [\"'self'\"]\n  media-src: [\"'self'\"]\n  object-src: [\"'self'\", \"blob:\"]\n  script-src: [\"'self'\", \"'unsafe-inline'\"]\n  style-src: [\"'self'\", \"'unsafe-inline'\"]\nEOF\n",
+        "run": "#!/bin/sh\nset -e\nexport OC_CONFIG_DIR=\"$HOME/data/config\" OC_BASE_DATA_PATH=\"$HOME/data/opencloud\"\nexport OC_URL=\"https://$SITE_HOST\" PROXY_TLS=false PROXY_HTTP_ADDR=\"127.0.0.1:$PORT\" OC_LOG_LEVEL=warn\nmkdir -p \"$OC_CONFIG_DIR\" \"$OC_BASE_DATA_PATH\"\nif [ ! -f \"$OC_CONFIG_DIR/opencloud.yaml\" ]; then\n  ./opencloud init --insecure no --admin-password \"$OC_ADMIN_PASSWORD\"\nfi\nif [ -n \"$COLLABORA_URL\" ]; then\n  # the collaboration service speaks WOPI to Collabora on this server; the browser frames Collabora's own address\n  export OC_ADD_RUN_SERVICES=collaboration COLLABORATION_APP_NAME=CollaboraOnline COLLABORATION_APP_PRODUCT=Collabora\n  export COLLABORATION_APP_ADDR=\"$COLLABORA_URL\" COLLABORATION_WOPI_SRC=http://127.0.0.1:9300 COLLABORATION_HTTP_ADDR=127.0.0.1:9300\n  ./csp.sh \"$COLLABORA_URL\" \u003e \"$OC_CONFIG_DIR/csp.yaml\"\n  export PROXY_CSP_CONFIG_FILE_LOCATION=\"$OC_CONFIG_DIR/csp.yaml\"\nfi\nexec ./opencloud server\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/opencloud-eu/opencloud/releases/download/v9.3.0/opencloud-9.3.0-linux-amd64",
+          "sha256": "b481d520b383e8fe2c1cac2cd0e2b08c65a1dddd1be857f89d33b75c70c7897c",
+          "format": "raw"
+        },
+        "arm64": {
+          "url": "https://github.com/opencloud-eu/opencloud/releases/download/v9.3.0/opencloud-9.3.0-linux-arm64",
+          "sha256": "6583452e32e0e223ebb2595bb60da5e0f01edcc09f042bddcc40cbd77cfbd377",
+          "format": "raw"
+        }
+      }
+    },
+    {
+      "id": "pocket-id",
+      "name": "Pocket ID",
+      "description": "Give people one login for all your apps. They sign in with a passkey, so there are no passwords to remember. It works with any app that supports OpenID Connect (OIDC).",
+      "homepage": "https://pocket-id.org",
+      "repo": "https://github.com/pocket-id/pocket-id",
+      "screenshots": [
+        {
+          "path": "images/pocket-id/clients.png",
+          "sha256": "b89fa61ca002ff316203f8a6b8fb9dbc0ceb1e46ed0c5dfae84a63d890585bb0",
+          "alt": "The apps that sign people in with Pocket ID",
+          "width": 1280,
+          "height": 800
+        },
+        {
+          "path": "images/pocket-id/login.png",
+          "sha256": "56ec791bc2d40655eff539df56d31d730ed061a03074e99b9142401cb4ce2f42",
+          "alt": "The sign-in page, with a passkey",
+          "width": 1280,
+          "height": 800
+        }
+      ],
+      "license": "BSD-2-Clause",
+      "version": "v3.6.0",
+      "kind": "web",
+      "site": "id",
+      "health": "/healthz",
+      "listen": "any",
+      "memory": "256M",
+      "env": [
+        {
+          "key": "ADMIN_USERNAME",
+          "desc": "The username for the first admin. After you install, the site's log shows a link that signs you in to add a passkey. The link works for one hour",
+          "default": "admin",
+          "required": true
+        },
+        {
+          "key": "ADMIN_EMAIL",
+          "desc": "The first admin's email address. Apps often use it to match people to their accounts",
+          "required": true
+        },
+        {
+          "key": "PRINT_LOGIN_LINK",
+          "desc": "Set this to yes if the first link expired or you lost your passkey. Each time it starts, the log then shows a new link that works for one hour. Set it back to no afterwards",
+          "default": "no"
+        }
+      ],
+      "binary": "pocket-id",
+      "files": {
+        "run": "#!/bin/sh\nset -e\n# everything Pocket ID keeps lives in data/, which survives updates\nDATA=\"$HOME/data\"\nmkdir -p \"$DATA\"\nif [ ! -s \"$DATA/encryption-key\" ]; then\n  (umask 077; head -c 32 /dev/urandom | base64 \u003e \"$DATA/encryption-key\")\nfi\nexport ENCRYPTION_KEY_FILE=\"$DATA/encryption-key\"\nexport APP_URL=\"https://$SITE_HOST\"\nexport DB_CONNECTION_STRING=\"$DATA/db\" UPLOAD_PATH=\"$DATA/uploads\" CACHE_PATH=\"$DATA/cache\"\nexport TRUST_PROXY=127.0.0.1 VERSION_CHECK_DISABLED=true ANALYTICS_DISABLED=true\n# its internal scheduler listens on a UDP port on loopback: one of its own per install, below nook's app range\nexport CLUSTER_ADDRESS=127.0.0.1 CLUSTER_PORT=$((PORT % 10000 + 10000))\n\n# Pocket ID makes whoever opens it first the admin, so make the admin on a private socket before the site answers\nif [ ! -f \"$DATA/.admin-made\" ]; then\n  case \"$ADMIN_USERNAME$ADMIN_EMAIL\" in\n    *[!A-Za-z0-9@._+-]*) echo \"ADMIN_USERNAME and ADMIN_EMAIL can only have letters, numbers and @ . _ + -\" \u003e\u00262; exit 1 ;;\n  esac\n  SETUP=\"$DATA/setup.sock\"\n  rm -f \"$SETUP\"\n  UNIX_SOCKET=\"$SETUP\" ./pocket-id \u0026\n  SERVER=$!\n  trap 'kill $SERVER 2\u003e/dev/null || true' EXIT\n  tries=0\n  until curl -fsS --unix-socket \"$SETUP\" http://localhost/healthz \u003e/dev/null 2\u003e\u00261; do\n    tries=$((tries + 1))\n    if [ \"$tries\" -ge 60 ] || ! kill -0 \"$SERVER\" 2\u003e/dev/null; then\n      echo \"Pocket ID didn't start for its first setup\" \u003e\u00262\n      exit 1\n    fi\n    sleep 1\n  done\n  if curl -fsS --unix-socket \"$SETUP\" http://localhost/api/signup/setup \u003e/dev/null 2\u003e\u00261; then\n    curl -sS --fail-with-body --unix-socket \"$SETUP\" -H 'Content-Type: application/json' -d \"{\\\"username\\\":\\\"$ADMIN_USERNAME\\\",\\\"email\\\":\\\"$ADMIN_EMAIL\\\",\\\"firstName\\\":\\\"$ADMIN_USERNAME\\\"}\" -o \"$DATA/setup.out\" http://localhost/api/signup/setup || { cat \"$DATA/setup.out\" \u003e\u00262; echo \u003e\u00262; rm -f \"$DATA/setup.out\"; exit 1; }\n    rm -f \"$DATA/setup.out\"\n  fi\n  kill \"$SERVER\"\n  wait \"$SERVER\" || true\n  trap - EXIT\n  rm -f \"$SETUP\"\n  touch \"$DATA/.admin-made\"\n  PRINT_LOGIN_LINK=yes\nfi\n\n# a link that signs the admin in once, to add a passkey: on the first start, and whenever PRINT_LOGIN_LINK is yes\nif [ \"${PRINT_LOGIN_LINK:-no}\" = yes ]; then\n  ./pocket-id one-time-access-token \"$ADMIN_USERNAME\"\nfi\nexport HOST=127.0.0.1\nexec ./pocket-id\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/pocket-id/pocket-id/releases/download/v3.6.0/pocket-id_linux_amd64",
+          "sha256": "40838fed4026bff1af5691bdaf1478dd5739ccb7984d197f67f5d9dd32fa1a2e",
+          "format": "raw"
+        },
+        "arm64": {
+          "url": "https://github.com/pocket-id/pocket-id/releases/download/v3.6.0/pocket-id_linux_arm64",
+          "sha256": "c31bf9c597f4d2b8d638628ef5c6bd31e550beafca43262321a7498082a80880",
+          "format": "raw"
+        }
+      }
+    },
+    {
+      "id": "pocketbase",
+      "name": "PocketBase",
+      "description": "Build an app without writing its server. PocketBase gives you a database with live updates, user accounts, file storage and an admin page, all in one program.",
+      "homepage": "https://pocketbase.io",
+      "repo": "https://github.com/pocketbase/pocketbase",
+      "screenshots": [
+        {
+          "path": "images/pocketbase/records.png",
+          "sha256": "8571b6b69b61bb799f68125408a0fd7f9152335866353397af6edfe13546013b",
+          "alt": "The admin dashboard listing records in an orders collection",
+          "width": 1280,
+          "height": 800
+        },
+        {
+          "path": "images/pocketbase/edit-record.png",
+          "sha256": "2e891e33c52ad67ed9bfdb35cb5d4b153aa45b16f1272b6cbcf66682d470e78a",
+          "alt": "Editing one record in the admin dashboard",
+          "width": 1280,
+          "height": 800
+        }
+      ],
+      "license": "MIT",
+      "version": "v0.40.6",
+      "kind": "web",
+      "site": "pb",
+      "health": "/api/health",
+      "memory": "256M",
+      "env": [
+        {
+          "key": "PB_ADMIN_EMAIL",
+          "desc": "The email address you'll log in to the admin page with",
+          "required": true
+        },
+        {
+          "key": "PB_ADMIN_PASSWORD",
+          "desc": "The password you'll log in with. Use at least 8 characters. To change it later, use PocketBase, not this setting",
+          "secret": true,
+          "required": true
+        }
+      ],
+      "binary": "pocketbase",
+      "files": {
+        "run": "#!/bin/sh\nset -e\n# everything PocketBase keeps lives in data/, which survives updates\nD=\"$HOME/data\"\nmkdir -p \"$D/pb_data\" \"$D/pb_public\" \"$D/pb_hooks\" \"$D/pb_migrations\"\nflags=\"--dir=$D/pb_data --publicDir=$D/pb_public --hooksDir=$D/pb_hooks --migrationsDir=$D/pb_migrations\"\nif [ ! -f \"$D/pb_data/.superuser-made\" ]; then\n  ./pocketbase superuser upsert \"$PB_ADMIN_EMAIL\" \"$PB_ADMIN_PASSWORD\" $flags\n  touch \"$D/pb_data/.superuser-made\"\nfi\nexec ./pocketbase serve --http=\"127.0.0.1:$PORT\" $flags\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/pocketbase/pocketbase/releases/download/v0.40.6/pocketbase_0.40.6_linux_amd64.zip",
+          "sha256": "0e1f609158ed945f809f8a02ae012aa0427129c66ebb63c1aee76f2c0309373f",
+          "format": "zip"
+        },
+        "arm64": {
+          "url": "https://github.com/pocketbase/pocketbase/releases/download/v0.40.6/pocketbase_0.40.6_linux_arm64.zip",
+          "sha256": "d22c66ceb67ca92b7d767f36d826e848a276bcfa3c197ead20bf87c42208984f",
+          "format": "zip"
+        }
+      }
+    },
+    {
+      "id": "postgres",
+      "name": "PostgreSQL",
+      "description": "Give your apps a PostgreSQL database. Each app that needs one gets its own login and database, and can't see the others. You pick the major version. Each version is installed as its own app, so you can run 16 and 17 side by side.",
+      "homepage": "https://www.postgresql.org",
+      "repo": "https://www.postgresql.org/ftp/source/",
+      "license": "PostgreSQL",
+      "version": "18",
+      "kind": "service",
+      "site": "db",
+      "memory": "512M",
+      "files": {
+        "deprovision.sh": "#!/bin/sh\n# Called by nook when a binding goes: the login stops working; the database stays until you drop it.\nset -eu\nNAME=\"app_$(printf %s \"$1\" | tr - _)\"\n/usr/lib/postgresql/{version}/bin/psql -h \"$HOME/data/run\" -p \"$PORT\" -d postgres -v ON_ERROR_STOP=1 -qtAc \"alter role $NAME nologin\" \u003e/dev/null\n",
+        "export.sh": "#!/bin/sh\n# Called by nook when an app moves to another Postgres (nook-admin migrate): its database, to stdout.\nset -eu\nNAME=\"app_$(printf %s \"$1\" | tr - _)\"\nexec /usr/lib/postgresql/{version}/bin/pg_dump -h \"$HOME/data/run\" -p \"$PORT\" -Fc --no-owner --no-privileges \"$NAME\"\n",
+        "import.sh": "#!/bin/sh\n# Called by nook when an app moves here from another Postgres: its database from stdin, into the empty one\n# provision.sh just made, owned by the app's login. Refuses a database that already has tables.\nset -eu\nNAME=\"app_$(printf %s \"$1\" | tr - _)\"\nBIN=/usr/lib/postgresql/{version}/bin\nTABLES=$(\"$BIN/psql\" -h \"$HOME/data/run\" -p \"$PORT\" -d \"$NAME\" -v ON_ERROR_STOP=1 -qtAc \\\n  \"select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind in ('r', 'p', 'v', 'm', 'S') and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_toast%'\")\nif [ \"$TABLES\" != 0 ]; then\n  echo \"$NAME already has $TABLES tables here; not mixing the copy into it\" \u003e\u00262\n  exit 1\nfi\nexec \"$BIN/pg_restore\" -h \"$HOME/data/run\" -p \"$PORT\" -d \"$NAME\" --no-owner --no-privileges --role=\"$NAME\" --exit-on-error --single-transaction\n",
+        "provision.sh": "#!/bin/sh\n# Called by nook when an app is bound: a login and a database of its own, and its DATABASE_URL.\nset -eu\nAPP=\"$1\"\nBIN=/usr/lib/postgresql/{version}/bin\nNAME=\"app_$(printf %s \"$APP\" | tr - _)\"\nPW=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n')\nq() { \"$BIN/psql\" -h \"$HOME/data/run\" -p \"$PORT\" -d postgres -v ON_ERROR_STOP=1 -qtAc \"$1\"; }\nif [ \"$(q \"select 1 from pg_roles where rolname = '$NAME'\")\" = 1 ]; then\n  q \"alter role $NAME with login password '$PW'\" \u003e/dev/null\nelse\n  q \"create role $NAME login password '$PW'\" \u003e/dev/null\nfi\n[ \"$(q \"select 1 from pg_database where datname = '$NAME'\")\" = 1 ] || q \"create database $NAME owner $NAME\" \u003e/dev/null\necho \"DATABASE_URL=postgres://$NAME:$PW@127.0.0.1:$PORT/$NAME\"\n",
+        "run": "#!/bin/sh\n# PostgreSQL {version} as a nook app: its cluster in data/pg, owned by this app's user, on $PORT (127.0.0.1 only)\n# and a socket only this user can reach, for the provision scripts.\nset -eu\nBIN=/usr/lib/postgresql/{version}/bin\nDATA=\"$HOME/data/pg\"\nSOCK=\"$HOME/data/run\"\nmkdir -p \"$SOCK\"\nchmod 700 \"$SOCK\"\nif [ ! -s \"$DATA/PG_VERSION\" ]; then\n  \"$BIN/initdb\" -D \"$DATA\" -U \"$(id -un)\" --auth-local=peer --auth-host=scram-sha-256 -E UTF8 --locale=C.UTF-8 \u003e/dev/null\nfi\nexec \"$BIN/postgres\" -D \"$DATA\" -k \"$SOCK\" -p \"$PORT\" -c listen_addresses=127.0.0.1 -c unix_socket_permissions=0700\n"
+      },
+      "apt": {
+        "packages": [
+          "postgresql-{version}"
+        ],
+        "repo": "pgdg"
+      },
+      "versions": [
+        "16",
+        "17",
+        "18"
+      ],
+      "mask": [
+        "postgresql@{version}-main",
+        "postgresql"
+      ],
+      "provides": {
+        "postgres": {
+          "desc": "PostgreSQL {version}: a login and a database per app",
+          "env": {
+            "DATABASE_URL": ""
+          },
+          "provision": "./provision.sh",
+          "deprovision": "./deprovision.sh",
+          "export": "./export.sh",
+          "import": "./import.sh"
+        }
+      }
+    },
+    {
+      "id": "push",
+      "name": "Push",
+      "description": "Send notifications from your apps to browsers and phones. It covers Web Push, iPhones (APNs) and Android (FCM and UnifiedPush). Each app sets up its keys from its GitHub workflow, with its nook token. You can send a notification now or at a set time. It's made for apps that have no server of their own.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/push",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT",
+      "version": "v0.2.0",
+      "kind": "web",
+      "site": "push",
+      "health": "/v1/health",
+      "auth": "nook-token",
+      "open": [
+        "/v1/health",
+        "/v1/subscribe/*",
+        "/v1/subscriptions/*",
+        "/v1/send/*"
+      ],
+      "memory": "64M",
+      "env": [
+        {
+          "key": "PUSH_SUBJECT",
+          "desc": "How push services can contact you, like mailto:you@example.com",
+          "required": true
+        },
+        {
+          "key": "PUSH_SENDS_PER_HOUR",
+          "desc": "How many notifications one device can get each hour from an app, counting scheduled ones",
+          "default": "60"
+        },
+        {
+          "key": "PUSH_ENDPOINT_HOSTS",
+          "desc": "Other push services to allow, separated by commas. Add your own ntfy's address here if you use UnifiedPush on Android"
+        }
+      ],
+      "binary": "push",
+      "files": {
+        "run": "#!/bin/sh\nexec ./push\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/push-v0.2.0/push_v0.2.0_linux_amd64.tar.gz",
+          "sha256": "57d43ae06c7d4b0ffa24fb46356de256d8c896092a9d80d74f86672c7122acef",
+          "format": "tar.gz"
+        },
+        "arm64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/push-v0.2.0/push_v0.2.0_linux_arm64.tar.gz",
+          "sha256": "a79a9783afda5c847edfee676128ed70b836ee740cd17bb422ced98690248407",
+          "format": "tar.gz"
+        }
+      }
+    },
+    {
+      "id": "registry",
+      "name": "Registry",
+      "description": "Keep your own npm packages and container images private. Your apps' builds publish to it and install from it, and you can look through it with your nook login. It can also install your packages that are public on npmjs.org.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/registry",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT",
+      "version": "v0.5.0",
+      "nook": "1.66.0",
+      "kind": "web",
+      "full": {
+        "id": "registry",
+        "name": "Registry",
+        "description": "Keep your own npm packages and container images private. Your apps' builds publish to it and install from it, and you can look through it with your nook login. It can also install your packages that are public on npmjs.org.",
+        "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/registry",
+        "repo": "https://github.com/sparkstonepdx/nook-catalog",
+        "license": "MIT",
+        "version": "v0.5.0",
+        "nook": "1.66.0",
+        "kind": "web",
+        "site": "npm",
+        "health": "/-/ping",
+        "auth": "nook-login",
+        "ownTokens": true,
+        "tokens": {
+          "for": [
+            "all"
+          ],
+          "scopes": {
+            "read": "Install packages and pull images"
+          }
+        },
+        "memory": "128M",
+        "env": [
+          {
+            "key": "NPM_SCOPES",
+            "desc": "The npm scopes your apps can publish to, like @example. Separate them with commas",
+            "required": true
+          },
+          {
+            "key": "NPM_URL",
+            "desc": "This site's public address",
+            "default": "https://{site_host}"
+          },
+          {
+            "key": "OCI_MAX_MB",
+            "desc": "The largest layer a container image can have, in MB",
+            "default": "2048"
+          }
+        ],
+        "binary": "registry",
+        "files": {
+          "run": "#!/bin/sh\nexec ./registry\n"
+        },
+        "artifacts": {
+          "amd64": {
+            "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/registry-v0.5.0/registry_v0.5.0_linux_amd64.tar.gz",
+            "sha256": "2ba8bd5d01919d5a298853aa99ff03ec83b2ab264a84edb42217bd6d979924d9",
+            "format": "tar.gz"
+          },
+          "arm64": {
+            "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/registry-v0.5.0/registry_v0.5.0_linux_arm64.tar.gz",
+            "sha256": "8915a7dd6afb44430bc3a46bc12933a5c6f8ebf4a46e7dc5af171a6887b4e9bf",
+            "format": "tar.gz"
+          }
+        }
+      }
+    },
+    {
+      "id": "reports",
+      "name": "Reports",
+      "description": "See what went wrong in your apps. When an app breaks, the person using it can send you what happened. You see each problem once, with how often it happened, screenshots and the app's versions. You can get an email or a notification for each new problem. Problems stay on the list until you mark them done.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/reports",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT",
+      "version": "v0.2.0",
+      "nook": "1.66.0",
+      "experimental": true,
+      "kind": "web",
+      "full": {
+        "id": "reports",
+        "name": "Reports",
+        "description": "See what went wrong in your apps. When an app breaks, the person using it can send you what happened. You see each problem once, with how often it happened, screenshots and the app's versions. You can get an email or a notification for each new problem. Problems stay on the list until you mark them done.",
+        "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/reports",
+        "repo": "https://github.com/sparkstonepdx/nook-catalog",
+        "license": "MIT",
+        "version": "v0.2.0",
+        "nook": "1.66.0",
+        "experimental": true,
+        "kind": "web",
+        "site": "reports",
+        "health": "/v1/health",
+        "auth": "nook-login",
+        "open": [
+          "/v1/health",
+          "/v1/send/*"
+        ],
+        "ownTokens": true,
+        "tokens": {
+          "for": [
+            "app",
+            "all"
+          ],
+          "scopes": {
+            "read": "Read problems",
+            "resolve": "Mark problems done, or open them again"
+          }
+        },
+        "memory": "64M",
+        "needs": [
+          "email?",
+          "notify?"
+        ],
+        "env": [
+          {
+            "key": "NOTIFY_EMAIL",
+            "desc": "The email address to tell about each new problem. This needs an email app, like Mail relay"
+          },
+          {
+            "key": "NOTIFY_FROM",
+            "desc": "The address those emails come from. Your email app has to be able to send from its domain"
+          }
+        ],
+        "binary": "reports",
+        "files": {
+          "run": "#!/bin/sh\nexec ./reports\n"
+        },
+        "artifacts": {
+          "amd64": {
+            "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/reports-v0.2.0/reports_v0.2.0_linux_amd64.tar.gz",
+            "sha256": "13e492a0d72eab6f0dd1552fcf5303890c5405b56a350ab25bfb9fb35a4697f7",
+            "format": "tar.gz"
+          },
+          "arm64": {
+            "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/reports-v0.2.0/reports_v0.2.0_linux_arm64.tar.gz",
+            "sha256": "09d670f1420e061b70dd48dc5d6222d5cdc20d28216f913df791a83fb2184836",
+            "format": "tar.gz"
+          }
+        }
+      }
+    },
+    {
+      "id": "runners",
+      "name": "Runners",
+      "description": "Run your GitHub Actions jobs on your own server. Use it for an organization or one repository, and only for code you trust. Each job starts in an empty folder. Jobs can't use Docker or root. If they need build tools, such as a compiler or a JDK, list them in the TOOLS setting, and nothing is installed on the server itself. All jobs share the app's memory limit. Building an Android app takes about 4 GB, so for big builds, run fewer jobs at once or raise the limit.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/runners",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT",
+      "version": "v0.3.2",
+      "kind": "service",
+      "site": "runners",
+      "health": "/health",
+      "listen": "any",
+      "memory": "6G",
+      "cpu": "200%",
+      "tasks": "4096",
+      "env": [
+        {
+          "key": "GITHUB_SCOPE",
+          "desc": "The GitHub organization or repository to run jobs for, like example or example/website",
+          "required": true
+        },
+        {
+          "key": "GITHUB_TOKEN",
+          "desc": "A fine-grained GitHub token that can read and write Self-hosted runners for an organization, or Administration for a repository",
+          "secret": true,
+          "required": true
+        },
+        {
+          "key": "RUNNERS",
+          "desc": "How many jobs can run at once, from 1 to 16",
+          "default": "2"
+        },
+        {
+          "key": "RUNNER_LABELS",
+          "desc": "Extra labels for your workflows to use, separated by commas. They always have self-hosted, Linux and the processor type",
+          "default": "nook"
+        },
+        {
+          "key": "TOOLS",
+          "desc": "Debian packages that every job gets, like build-essential unzip openjdk-17-jdk-headless. One workflow can add more with nook-tools add"
+        }
+      ],
+      "binary": "runners",
+      "files": {
+        "run": "#!/bin/sh\nexec ./runners\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/runners-v0.3.2/runners_v0.3.2_linux_amd64.tar.gz",
+          "sha256": "10593a890f1810ed3a3fde1aded66e9e3e128c84b17ed05c5a9cfc79ff5492c1",
+          "format": "tar.gz"
+        },
+        "arm64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/runners-v0.3.2/runners_v0.3.2_linux_arm64.tar.gz",
+          "sha256": "04a2b22b84e8b16f076df191ed8e5f87929cd06433349dcf8864523fda19ee06",
+          "format": "tar.gz"
+        }
+      },
+      "backup": {
+        "skip": [
+          "data/runners"
+        ]
+      },
+      "docs": "# GitHub Actions runners\n\nThese runners take jobs for **{{setting:GITHUB_SCOPE}}**, up to {{setting:RUNNERS}} at once. Each one runs a single job, cleans up, and registers with GitHub again.\n\n## Use them in a workflow\n\n```yaml\nruns-on: [self-hosted, {{setting:RUNNER_LABELS}}]\n```\n\nOnly use them for your own repositories. A job can run anything, and all jobs share one user and its files.\n\n## Turn off GitHub's cache\n\nAll jobs already share their Go and pnpm downloads, so GitHub's cache only makes each job download a second copy:\n\n```yaml\n- uses: actions/setup-go@v5\n  with:\n    go-version: stable\n    cache: false\n- uses: actions/setup-node@v4\n  with:\n    node-version: 24 # and no \"cache: pnpm\"\n```\n\nThe shared folder grows over time. To empty it, run a job with this while no other jobs are running:\n\n```sh\ngo clean -cache -modcache\npnpm store prune\n```\n\n## Add build tools\n\nJobs can't use `sudo`, `apt-get install` or Docker. Get Debian packages this way instead:\n\n- **For every job:** list them in the app's `TOOLS` setting. It's now: {{setting:TOOLS}}\n- **For one workflow:** add a step.\n\n```yaml\n- run: nook-tools add protobuf-compiler\n```\n\n## If the runners aren't listed in GitHub\n\n1. Look at the app's output on its page in nook. It says what went wrong and when it will try again.\n2. If it says \"registering\", check `GITHUB_SCOPE` and that `GITHUB_TOKEN` hasn't expired.\n3. If jobs stop partway, the app may be out of memory. Raise its memory limit, or lower `RUNNERS`.\n"
+    },
+    {
+      "id": "subduction",
+      "name": "Subduction",
+      "description": "Keep Automerge apps in sync. It stores their documents, with the full history, and sends changes to each device as they happen. Its page shows what your apps need to connect: the address, the peer ID and the Keyhive contact card.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/subduction",
+      "repo": "https://github.com/sparkstonepdx/nook-catalog",
+      "license": "MIT OR Apache-2.0",
+      "version": "v0.23.2026120300",
+      "kind": "web",
+      "site": "subduction",
+      "health": "/health",
+      "listen": "any",
+      "memory": "700M",
+      "env": [
+        {
+          "key": "RUST_LOG",
+          "desc": "How much to write in the log: error, warn, info, debug or trace",
+          "default": "info"
+        }
+      ],
+      "binary": "subduction",
+      "files": {
+        "run": "#!/bin/sh\nexec ./subduction\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/subduction-v0.23.2026120300/subduction_v0.23.2026120300_linux_amd64.tar.gz",
+          "sha256": "9659167d7c096e8da4f8bdcb0d7fe2ba21321624684b10c670d4bda8b311faa7",
+          "format": "tar.gz"
+        },
+        "arm64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/subduction-v0.23.2026120300/subduction_v0.23.2026120300_linux_arm64.tar.gz",
+          "sha256": "b3a62a87eb295e7b025738b48468b46b7a7ea7e13d69fdcfa37adb1f64ddf166",
+          "format": "tar.gz"
+        }
+      }
+    },
+    {
+      "id": "sveltia-additions",
+      "name": "Sveltia CMS Additions",
+      "description": "Let a team edit sites together in Sveltia CMS. People log in with a username and password, as an admin, an editor or a viewer. They can comment on entries, see who has one open, and lock it. One server can look after several sites, each at its own /t/ID address. To connect a site, set auth_type: additions and base_url in its backend settings, then choose Use Admin Secret in the CMS. It's Sveltia's own program, unchanged, and keeps its data on your server.",
+      "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/sveltia-additions",
+      "repo": "https://github.com/sveltia/sveltia-cms-additions",
+      "license": "MIT / Apache-2.0",
+      "version": "v0.1.0",
+      "kind": "web",
+      "site": "cms-additions",
+      "health": "/version",
+      "memory": "256M",
+      "env": [
+        {
+          "key": "ADMIN_SECRET",
+          "desc": "At least 32 random characters. To make one, run openssl rand -base64 32. Keep it in a password manager: it opens the setup page and protects the passwords and keys stored here",
+          "secret": true,
+          "required": true
+        }
+      ],
+      "binary": "sveltia-additions",
+      "files": {
+        "run": "#!/bin/sh\nexec ./sveltia-additions\n"
+      },
+      "artifacts": {
+        "amd64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/sveltia-additions-v0.1.0/sveltia-additions_v0.1.0_linux_amd64.tar.gz",
+          "sha256": "9d9f0b560742b92e9ecb63872fb7958cd4cbef9a9ebdf99aafadb052968e0aac",
+          "format": "tar.gz"
+        },
+        "arm64": {
+          "url": "https://github.com/sparkstonepdx/nook-catalog/releases/download/sveltia-additions-v0.1.0/sveltia-additions_v0.1.0_linux_arm64.tar.gz",
+          "sha256": "afb8c7c574d793641f066944415d91a8008213202692d03e83f148a101317133",
+          "format": "tar.gz"
+        }
+      }
+    }
+  ],
+  "repos": {
+    "collabora": {
+      "url": "https://www.collaboraoffice.com/repos/CollaboraOnline/CODE-deb",
+      "suite": "./",
+      "key": "7EB1530818B7683284483B7BD8915E456E7C440E",
+      "keyUrl": "https://www.collaboraoffice.com/downloads/gpg/collaboraonline-release-keyring.gpg"
+    },
+    "pgdg": {
+      "url": "https://apt.postgresql.org/pub/repos/apt",
+      "suite": "{codename}-pgdg",
+      "components": [
+        "main"
+      ],
+      "key": "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8",
+      "keyUrl": "https://www.postgresql.org/media/keys/ACCC4CF8.asc"
+    }
+  }
+}
