@@ -26,7 +26,7 @@ export default function App(props: { path: string }) {
         </Show>
       </main>
       <footer class="site-footer">
-        <span>{official ? "The official nook catalog." : `A community catalog, ${repo}.`} Every download is pinned by its hash and the list is signed.</span>
+        <span>{official ? "The official nook catalog." : `A community catalog, ${repo}.`} Your server checks that nothing has been changed before it installs an app.</span>
         <a class="link" href={`https://github.com/${repo}`}>Source</a>
       </footer>
     </>
@@ -38,9 +38,9 @@ function Home() {
     <>
       <section class="hero">
         <h1>Apps you own, on your own server</h1>
-        <p class="lede">Analytics, push alerts, file sharing, a database: install them on your nook in a couple of taps. Each runs as its own app with its own space, and updates itself, backing out if a new version doesn't start.</p>
-        <Show when={official} fallback={<p class="hint">A community catalog, {repo}. Your nook asks you to trust it before installing from it.</p>}>
-          <p class="trust"><span class="badge badge-success verified"><span aria-hidden="true">✓</span> Verified</span> Every app here is checked: downloads are pinned by their hash and the list is signed.</p>
+        <p class="lede">Install analytics, notifications, file sharing, databases and more on your nook server. Each app is kept apart from the others. Apps can update by themselves, and if an update fails, most go back to the version that worked.</p>
+        <Show when={official} fallback={<p class="hint">This is a community catalog, {repo}. nook asks if you trust it before you install anything from it.</p>}>
+          <p class="trust"><span class="badge badge-success verified"><span aria-hidden="true">✓</span> Verified</span> We make or check every app here. Your server refuses a download that has been changed since.</p>
         </Show>
       </section>
       <ul class="shelf" aria-label="Apps">
@@ -55,9 +55,9 @@ function Home() {
       </ul>
       <section class="no-nook">
         <h2>No nook yet?</h2>
-        <p>nook turns any Linux server into a home for your sites and apps. <a class="link" href={NOOK}>See what it does</a> or <a class="link" href={`${NOOK}/docs/#install`}>install it</a>.</p>
+        <p>nook runs your sites and apps on a Debian server of your own. <a class="link" href={NOOK}>See what it does</a> or <a class="link" href={`${NOOK}/docs/#install`}>install it</a>.</p>
       </section>
-      <p class="hint">{apps.length} {apps.length === 1 ? "app" : "apps"}, checked {new Date(generated).toISOString().slice(0, 10)}.</p>
+      <p class="hint">{apps.length} {apps.length === 1 ? "app" : "apps"}. Last updated {new Date(generated).toISOString().slice(0, 10)}.</p>
     </>
   );
 }
@@ -84,7 +84,7 @@ function AppIcon(props: { app: CatalogApp; big?: boolean }) {
 }
 
 function Experimental() {
-  return <span class="badge badge-warning experimental" title="New or little tested">Experimental</span>;
+  return <span class="badge badge-warning experimental" title="New, or not tested much yet">Experimental</span>;
 }
 
 function Verified() {
@@ -121,10 +121,10 @@ function AppPage(props: { app: CatalogApp }) {
       <section class="section">
         <h2>Details</h2>
         <dl class="facts card">
-          <dt>Kind</dt><dd>{{ web: "A website at its own address", service: "A service other apps use", cron: "Runs on a schedule", runtime: "Something other apps run, like a language" }[a().kind || "web"]}</dd>
+          <dt>Kind</dt><dd>{{ web: "A website with its own address", service: "Runs in the background", cron: "Runs on a schedule", runtime: "Runs your other apps, like a programming language" }[a().kind || "web"]}</dd>
           <Show when={a().license}><dt>License</dt><dd>{a().license}</dd></Show>
-          <Show when={a().memory}><dt>Memory</dt><dd>up to {a().memory}</dd></Show>
-          <Show when={arches()}><dt>Runs on</dt><dd>{arches()}</dd></Show>
+          <Show when={a().memory}><dt>Memory</dt><dd>Up to {a().memory}</dd></Show>
+          <Show when={arches()}><dt>Processors</dt><dd>{arches()}</dd></Show>
           <Show when={a().nook}><dt>Needs</dt><dd>nook {a().nook} or newer</dd></Show>
           <Show when={a().ports?.length}><dt>Public ports</dt><dd>{a().ports!.join(", ")}</dd></Show>
         </dl>
@@ -132,8 +132,8 @@ function AppPage(props: { app: CatalogApp }) {
 
       <Show when={provided(a()).length}>
         <section class="section">
-          <h2>It provides</h2>
-          <p class="hint">Your other apps and sites can use these once it's installed.</p>
+          <h2>What your other apps can use</h2>
+          <p class="hint">Once it's installed, you can connect your other apps and sites to these.</p>
           <ul class="list">
             <For each={provided(a())}>{(p) => <li class="row"><span class="row-main"><span class="mono">{p.name}</span><Show when={p.desc}><small>{p.desc}</small></Show><Show when={users(p.name).length}><small>Used by <For each={users(p.name)}>{(u, i) => <>{i() ? ", " : ""}<a class="link" href={appPath(u.id)}>{u.name}</a></>}</For></small></Show></span></li>}</For>
           </ul>
@@ -142,7 +142,7 @@ function AppPage(props: { app: CatalogApp }) {
 
       <Show when={a().needs?.length}>
         <section class="section">
-          <h2>It uses</h2>
+          <h2>Works with</h2>
           <ul class="list">
             <For each={a().needs}>
               {(n) => (
@@ -160,10 +160,10 @@ function AppPage(props: { app: CatalogApp }) {
 
       <Show when={a().env?.length}>
         <section class="section">
-          <h2>It asks for</h2>
+          <h2>Settings</h2>
           <ul class="list">
             <For each={a().env}>
-              {(f) => <li class="row"><span class="row-main"><span class="mono">{f.key}</span><small>{f.desc}<Show when={f.default}> · default <span class="mono">{f.default}</span></Show></small></span></li>}
+              {(f) => <li class="row"><span class="row-main"><span class="mono">{f.key}</span><small>{f.desc}<Show when={f.default}>. If you leave it, nook uses <span class="mono">{f.default}</span></Show></small></span></li>}
             </For>
           </ul>
         </section>
@@ -171,7 +171,7 @@ function AppPage(props: { app: CatalogApp }) {
 
       <Show when={a().homepage || a().repo}>
         <section class="section">
-          <h2>The original</h2>
+          <h2>About the project</h2>
           <ul class="list">
             <Show when={a().homepage}><li><a class="row" href={a().homepage}><span class="row-main"><span>Homepage</span><small class="mono">{a().homepage!.replace(/^https:\/\//, "")}</small></span><span class="row-end"><span class="chev">↗</span></span></a></li></Show>
             <Show when={a().repo}><li><a class="row" href={a().repo}><span class="row-main"><span>Source code</span><small class="mono">{a().repo!.replace(/^https:\/\//, "")}</small></span><span class="row-end"><span class="chev">↗</span></span></a></li></Show>
@@ -221,20 +221,21 @@ function InstallSheet(props: { app: CatalogApp; onClose: () => void }) {
           <form id="install" class="stack" onSubmit={go}>
             <label class="label">Your nook dashboard
               <input ref={input} class="input mono" name="host" value={host()} onInput={(e) => setHost(e.currentTarget.value)} placeholder="admin.example.com" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck={false} required />
-              <small class="hint">Opens the install there, where you pick its name and address. Only this browser remembers it.</small>
+              <small class="hint">Your dashboard opens, and you choose the app's name and address there. Only this browser remembers what you type here.</small>
             </label>
-            <Show when={!official}><div class="alert alert-warning"><span>Your nook adds this community catalog first and asks you to trust it.</span></div></Show>
+            <Show when={!official}><div class="alert alert-warning"><span>This app is from a community catalog. nook asks if you trust it first.</span></div></Show>
           </form>
           <details class="cli">
-            <summary>Or on the server</summary>
+            <summary>Use a command instead</summary>
+            <p class="hint">Run this on your server, as root.</p>
             <pre class="output">{cli()}</pre>
             <button class="btn btn-secondary btn-sm" onClick={() => { navigator.clipboard?.writeText(cli()); setCopied(true); }}>{copied() ? "Copied" : "Copy"}</button>
           </details>
-          <p class="hint">No nook yet? <a class="link" href={NOOK}>Set one up</a> on any Linux server.</p>
+          <p class="hint">No nook yet? <a class="link" href={NOOK}>Set one up</a> on a Debian server.</p>
         </div>
         <div class="sheet-footer">
           <button class="btn btn-secondary" onClick={() => props.onClose()}>Cancel</button>
-          <button class="btn" type="submit" form="install">Open in nook</button>
+          <button class="btn" type="submit" form="install">Open my dashboard</button>
         </div>
       </div>
     </div>
@@ -242,5 +243,5 @@ function InstallSheet(props: { app: CatalogApp; onClose: () => void }) {
 }
 
 function NotFound() {
-  return <><h1>Not here</h1><p class="lede">That app isn't in this catalog. <a class="link" href="/">See all apps</a></p></>;
+  return <><h1>Page not found</h1><p class="lede">There's no app at this address. It may have been removed. <a class="link" href="/">See all apps</a></p></>;
 }

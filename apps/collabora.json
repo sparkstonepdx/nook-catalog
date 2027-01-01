@@ -1,7 +1,7 @@
 {
   "id": "collabora",
   "name": "Collabora Online",
-  "description": "Edit Word, Excel and PowerPoint files in the browser, together, from a file app that opens it (OpenCloud). LibreOffice underneath, from Collabora's own packages.",
+  "description": "Edit Word, Excel and PowerPoint files in your browser, on your own or with other people. It opens the documents you keep in OpenCloud, so install that too. It's built on LibreOffice and comes from Collabora's own packages.",
   "homepage": "https://www.collaboraonline.com/code/",
   "license": "MPL-2.0",
   "version": "CODE",
@@ -22,7 +22,7 @@
   "env": [
     {
       "key": "WOPI_HOSTS",
-      "desc": "The address of the file app allowed to open documents here, like cloud.example.com",
+      "desc": "The address of the app that keeps your files, like cloud.example.com. Only that app can open documents here",
       "required": true
     }
   ]

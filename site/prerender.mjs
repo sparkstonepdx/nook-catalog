@@ -6,7 +6,7 @@ import { render, paths, pages } from "./dist/server/entry-server.js";
 const out = "dist/client";
 const template = readFileSync(join(out, "index.html"), "utf8");
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-const site = { title: "nook apps", desc: "Apps for your nook server: checked, signed, and installed as their own app." };
+const site = { title: "nook apps", desc: "Apps you can install on your own nook server: analytics, notifications, file sharing, databases and more." };
 
 for (const path of paths) {
   const { html, head } = render(path === "/404.html" ? "/404" : path);

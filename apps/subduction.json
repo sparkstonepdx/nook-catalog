@@ -1,7 +1,7 @@
 {
   "id": "subduction",
   "name": "Subduction",
-  "description": "Sync server for Automerge apps: documents and their history, over WebSockets, signed by a key kept with its data. Its site's page shows the address, peer id and Keyhive contact card apps need.",
+  "description": "Keep Automerge apps in sync. It stores their documents, with the full history, and sends changes to each device as they happen. Its page shows what your apps need to connect: the address, the peer ID and the Keyhive contact card.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/subduction",
   "license": "MIT OR Apache-2.0",
   "kind": "web",
@@ -12,7 +12,7 @@
   "env": [
     {
       "key": "RUST_LOG",
-      "desc": "Log level: error, warn, info, debug or trace",
+      "desc": "How much to write in the log: error, warn, info, debug or trace",
       "default": "info"
     }
   ],

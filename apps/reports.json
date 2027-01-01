@@ -1,7 +1,7 @@
 {
   "id": "reports",
   "name": "Reports",
-  "description": "Shows you what went wrong in your apps. When an app breaks, the person using it can send you what happened. You see each problem once, with how often it happened, screenshots and the app versions it came from. You get an email or a notification when a new problem comes in, and it stays on the list until you mark it done.",
+  "description": "See what went wrong in your apps. When an app breaks, the person using it can send you what happened. You see each problem once, with how often it happened, screenshots and the app's versions. You can get an email or a notification for each new problem. Problems stay on the list until you mark them done.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/reports",
   "license": "MIT",
   "nook": "1.66.0",
@@ -20,8 +20,8 @@
   "open": ["/v1/health", "/v1/send/*"],
   "needs": ["email?", "notify?"],
   "env": [
-    { "key": "NOTIFY_EMAIL", "desc": "Who gets an email about each new problem (needs the email service, like Mail relay)" },
-    { "key": "NOTIFY_FROM", "desc": "The address those emails come from, on a domain the email service sends for" }
+    { "key": "NOTIFY_EMAIL", "desc": "The email address to tell about each new problem. This needs an email app, like Mail relay" },
+    { "key": "NOTIFY_FROM", "desc": "The address those emails come from. Your email app has to be able to send from its domain" }
   ],
   "source": {
     "github": "sparkstonepdx/nook-catalog",

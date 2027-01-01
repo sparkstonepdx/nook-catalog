@@ -1,7 +1,7 @@
 {
   "id": "opencloud",
   "name": "OpenCloud",
-  "description": "Files for a team: folders, sharing, sync clients for desktop and phone, and, with Collabora Online bound, office documents edited in the browser. One Go binary, no database.",
+  "description": "Keep and share your team's files. Folders stay in sync with apps for computers and phones. Connect Collabora Online to edit office documents in the browser too. It doesn't need a database.",
   "homepage": "https://opencloud.eu",
   "license": "Apache-2.0",
   "kind": "web",
@@ -12,13 +12,13 @@
   "env": [
     {
       "key": "OC_ADMIN_PASSWORD",
-      "desc": "The admin user's password, set on the first start",
+      "desc": "The password for the user called admin. To change it later, use OpenCloud, not this setting",
       "secret": true,
       "required": true
     },
     {
       "key": "COLLABORA_URL",
-      "desc": "Collabora Online's address, like https://office.example.com, to edit office documents (optional)"
+      "desc": "The address of Collabora Online, like https://office.example.com. Leave it empty if you don't need to edit office documents"
     }
   ],
   "source": {

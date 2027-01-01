@@ -1,7 +1,7 @@
 {
   "id": "directory",
   "name": "Directory",
-  "description": "A public page of the apps you list on the dashboard, with each one's own icon, name and screenshots. Installable as a home-screen launcher.",
+  "description": "Make a public page that lists your apps. You choose the apps on your nook dashboard, and each one shows its own icon, name and screenshots. People can add the page to their home screen and open your apps from there.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/directory",
   "license": "MIT",
   "kind": "web",
@@ -10,9 +10,9 @@
   "memory": "64M",
   "binary": "directory",
   "env": [
-    { "key": "DIRECTORY_TITLE", "desc": "The page's heading", "default": "Apps" },
-    { "key": "DIRECTORY_INTRO", "desc": "A line under the heading" },
-    { "key": "DIRECTORY_SOURCE", "desc": "Where the list comes from: your dashboard's /api/v1/directory", "default": "{dashboard_url}/api/v1/directory" }
+    { "key": "DIRECTORY_TITLE", "desc": "The heading at the top of the page", "default": "Apps" },
+    { "key": "DIRECTORY_INTRO", "desc": "A line of text under the heading" },
+    { "key": "DIRECTORY_SOURCE", "desc": "Where the list of apps comes from: your dashboard's address, then /api/v1/directory", "default": "{dashboard_url}/api/v1/directory" }
   ],
   "source": {
     "github": "sparkstonepdx/nook-catalog",

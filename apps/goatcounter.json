@@ -1,7 +1,7 @@
 {
   "id": "goatcounter",
   "name": "GoatCounter",
-  "description": "Privacy-friendly web analytics: page views, referrers and screen sizes without tracking people.",
+  "description": "See how many people visit your site, without tracking them. It shows which pages they read, which sites they came from and their screen sizes.",
   "homepage": "https://www.goatcounter.com",
   "license": "EUPL-1.2",
   "kind": "web",
@@ -16,12 +16,12 @@
   "env": [
     {
       "key": "GC_ADMIN_EMAIL",
-      "desc": "Your login, made on the first start",
+      "desc": "The email address you'll log in with",
       "required": true
     },
     {
       "key": "GC_ADMIN_PASSWORD",
-      "desc": "Your password (at least 8 characters)",
+      "desc": "The password you'll log in with. Use at least 8 characters. To change it later, use GoatCounter, not this setting",
       "secret": true,
       "required": true
     }

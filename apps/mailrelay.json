@@ -1,7 +1,7 @@
 {
   "id": "mailrelay",
   "name": "Mail relay",
-  "description": "Email for every app on this server through one SMTP login: Amazon SES, SendGrid, Fastmail or any other provider. Each bound app gets SMTP_URL with its own token, never the account's login; mail goes out only from your domains, with a limit per app.",
+  "description": "Let every app on your server send email through one account. Use Amazon SES, SendGrid, Fastmail or any other provider with an SMTP login. Apps never see that login: each gets its own. They can only send from your domains, and each app has an hourly limit.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/mailrelay",
   "license": "MIT",
   "kind": "service",
@@ -11,28 +11,28 @@
   "env": [
     {
       "key": "SMTP_HOST",
-      "desc": "Your provider's SMTP server. Amazon SES: email-smtp.REGION.amazonaws.com (like email-smtp.us-west-2.amazonaws.com). SendGrid: smtp.sendgrid.net. Port 587 unless you add one.",
+      "desc": "Your provider's SMTP server. For Amazon SES: email-smtp.REGION.amazonaws.com, like email-smtp.us-west-2.amazonaws.com. For SendGrid: smtp.sendgrid.net. It uses port 587 unless you add another",
       "required": true
     },
     {
       "key": "SMTP_USERNAME",
-      "desc": "Amazon SES: the SMTP username from SES > SMTP settings (not an access key). SendGrid: the word apikey.",
+      "desc": "For Amazon SES: the SMTP username from SES > SMTP settings, not an access key. For SendGrid: the word apikey",
       "required": true
     },
     {
       "key": "SMTP_PASSWORD",
-      "desc": "Amazon SES: the SMTP password from the same page. SendGrid: an API key with Mail Send.",
+      "desc": "For Amazon SES: the SMTP password from the same page. For SendGrid: an API key that has Mail Send",
       "secret": true,
       "required": true
     },
     {
       "key": "FROM_DOMAINS",
-      "desc": "Domains apps may send from, like example.com (subdomains too)",
+      "desc": "The domains your apps can send from, like example.com. This includes their subdomains",
       "required": true
     },
     {
       "key": "SENDS_PER_HOUR",
-      "desc": "Recipients one app may send to an hour",
+      "desc": "How many people one app can email each hour",
       "default": "200"
     }
   ],

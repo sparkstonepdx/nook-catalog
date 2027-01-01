@@ -1,7 +1,7 @@
 {
   "id": "pocket-id",
   "name": "Pocket ID",
-  "description": "One login for your apps: people sign in with a passkey, and any app that supports OpenID Connect (OIDC) can use it.",
+  "description": "Give people one login for all your apps. They sign in with a passkey, so there are no passwords to remember. It works with any app that supports OpenID Connect (OIDC).",
   "homepage": "https://pocket-id.org",
   "license": "BSD-2-Clause",
   "kind": "web",
@@ -23,18 +23,18 @@
   "env": [
     {
       "key": "ADMIN_USERNAME",
-      "desc": "Username of the first admin, made on the first start. The site's log then shows a link, good for one hour, that signs you in to add a passkey",
+      "desc": "The username for the first admin. After you install, the site's log shows a link that signs you in to add a passkey. The link works for one hour",
       "default": "admin",
       "required": true
     },
     {
       "key": "ADMIN_EMAIL",
-      "desc": "The first admin's email. Apps often match accounts by email",
+      "desc": "The first admin's email address. Apps often use it to match people to their accounts",
       "required": true
     },
     {
       "key": "PRINT_LOGIN_LINK",
-      "desc": "Set to yes to put a new one-hour login link for the admin in the log at each start: when the first one expired, or you lost your passkey. Set it back to no afterwards",
+      "desc": "Set this to yes if the first link expired or you lost your passkey. Each time it starts, the log then shows a new link that works for one hour. Set it back to no afterwards",
       "default": "no"
     }
   ],

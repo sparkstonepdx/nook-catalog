@@ -1,7 +1,7 @@
 {
   "id": "netbird",
   "name": "NetBird",
-  "description": "A private network between your devices and servers, over WireGuard: reach your NAS, your home network or a server from anywhere, with a login and access rules for each person. This is the server and its dashboard; install NetBird's own client on each device and point it at this site.",
+  "description": "Connect your devices and servers in a private network. Reach your NAS, your home network or a server from anywhere, and choose who can reach what. Each person has their own login. This is the server and its dashboard. You also install NetBird's own app on each device and give it this site's address. It uses WireGuard.",
   "homepage": "https://netbird.io",
   "repo": "https://github.com/netbirdio/netbird",
   "license": "AGPL-3.0",
@@ -14,8 +14,8 @@
   "ports": ["3478/udp"],
   "binary": "netbird",
   "env": [
-    { "key": "NETBIRD_ADMIN_EMAIL", "desc": "Your login, made on the first start", "required": true },
-    { "key": "NETBIRD_ADMIN_PASSWORD", "desc": "Your password (at least 8 characters)", "secret": true, "required": true }
+    { "key": "NETBIRD_ADMIN_EMAIL", "desc": "The email address you'll log in with. Changing it here later does nothing", "required": true },
+    { "key": "NETBIRD_ADMIN_PASSWORD", "desc": "The password you'll log in with. Use at least 8 characters. To change it later, use NetBird, not this setting", "secret": true, "required": true }
   ],
   "source": {
     "github": "sparkstonepdx/nook-catalog",

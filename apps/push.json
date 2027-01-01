@@ -1,7 +1,7 @@
 {
   "id": "push",
   "name": "Push",
-  "description": "Push for every app on this server: Web Push for browsers, and native push for mobile apps (APNs on iOS, FCM and UnifiedPush on Android). Each app's keys and credentials come from its CI with NOOK_TOKEN; devices subscribe and get a handle anyone can notify, now or at a set time. Built for local-first apps with no backend of their own.",
+  "description": "Send notifications from your apps to browsers and phones. It covers Web Push, iPhones (APNs) and Android (FCM and UnifiedPush). Each app sets up its keys from its GitHub workflow, with its nook token. You can send a notification now or at a set time. It's made for apps that have no server of their own.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/push",
   "license": "MIT",
   "kind": "web",
@@ -12,9 +12,9 @@
   "auth": "nook-token",
   "open": ["/v1/health", "/v1/subscribe/*", "/v1/subscriptions/*", "/v1/send/*"],
   "env": [
-    { "key": "PUSH_SUBJECT", "desc": "A mailto: address push services can reach you at, like mailto:you@example.com", "required": true },
-    { "key": "PUSH_SENDS_PER_HOUR", "desc": "Pushes one handle can get an hour, sent and scheduled together", "default": "60" },
-    { "key": "PUSH_ENDPOINT_HOSTS", "desc": "Web Push services beyond the usual ones, comma-separated: your own ntfy's host, for UnifiedPush on Android" }
+    { "key": "PUSH_SUBJECT", "desc": "How push services can contact you, like mailto:you@example.com", "required": true },
+    { "key": "PUSH_SENDS_PER_HOUR", "desc": "How many notifications one device can get each hour from an app, counting scheduled ones", "default": "60" },
+    { "key": "PUSH_ENDPOINT_HOSTS", "desc": "Other push services to allow, separated by commas. Add your own ntfy's address here if you use UnifiedPush on Android" }
   ],
   "source": {
     "github": "sparkstonepdx/nook-catalog",

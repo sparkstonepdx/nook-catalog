@@ -1,7 +1,7 @@
 {
   "id": "runners",
   "name": "Runners",
-  "description": "GitHub Actions runners for an organization or a repository, each taking one job in a fresh folder. For your own repositories: no Docker, no root. Build tools (a compiler, unzip, a JDK) are Debian packages it unpacks into its own folder, from TOOLS or a job's nook-tools add, so nothing is installed on the server. All jobs share the app's memory limit, so give big builds (an Android app takes about 4 GB) fewer jobs at once or more memory.",
+  "description": "Run your GitHub Actions jobs on your own server. Use it for an organization or one repository, and only for code you trust. Each job starts in an empty folder. Jobs can't use Docker or root. If they need build tools, such as a compiler or a JDK, list them in the TOOLS setting, and nothing is installed on the server itself. All jobs share the app's memory limit. Building an Android app takes about 4 GB, so for big builds, run fewer jobs at once or raise the limit.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/runners",
   "license": "MIT",
   "docs": "packages/runners/docs.md",
@@ -15,11 +15,11 @@
   "binary": "runners",
   "listen": "any",
   "env": [
-    { "key": "GITHUB_SCOPE", "desc": "An organization (sparkstonepdx) or a repository (sparkstonepdx/wordbag)", "required": true },
-    { "key": "GITHUB_TOKEN", "desc": "Fine-grained token: Self-hosted runners (organization) or Administration (repository), read and write", "required": true, "secret": true },
-    { "key": "RUNNERS", "desc": "How many jobs at once, 1 to 16", "default": "2" },
-    { "key": "RUNNER_LABELS", "desc": "Labels besides self-hosted, Linux and the architecture, comma-separated", "default": "nook" },
-    { "key": "TOOLS", "desc": "Debian packages every job gets, unpacked into the app's folder without root: build-essential unzip openjdk-17-jdk-headless. A job can add more with nook-tools add" }
+    { "key": "GITHUB_SCOPE", "desc": "The GitHub organization or repository to run jobs for, like example or example/website", "required": true },
+    { "key": "GITHUB_TOKEN", "desc": "A fine-grained GitHub token that can read and write Self-hosted runners for an organization, or Administration for a repository", "required": true, "secret": true },
+    { "key": "RUNNERS", "desc": "How many jobs can run at once, from 1 to 16", "default": "2" },
+    { "key": "RUNNER_LABELS", "desc": "Extra labels for your workflows to use, separated by commas. They always have self-hosted, Linux and the processor type", "default": "nook" },
+    { "key": "TOOLS", "desc": "Debian packages that every job gets, like build-essential unzip openjdk-17-jdk-headless. One workflow can add more with nook-tools add" }
   ],
   "source": {
     "github": "sparkstonepdx/nook-catalog",
