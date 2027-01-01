@@ -21,7 +21,6 @@
     { "key": "RUNNER_LABELS", "desc": "Extra labels for your workflows to use, separated by commas. They always have self-hosted, Linux and the processor type", "default": "nook" },
     { "key": "TOOLS", "desc": "Debian packages that every job gets, like build-essential unzip openjdk-17-jdk-headless. One workflow can add more with nook-tools add" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./runners\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "runners-",

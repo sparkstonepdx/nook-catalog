@@ -16,7 +16,6 @@
     { "key": "PUSH_SENDS_PER_HOUR", "desc": "How many notifications one device can get each hour from an app, counting scheduled ones", "default": "60" },
     { "key": "PUSH_ENDPOINT_HOSTS", "desc": "Other push services to allow, separated by commas. Add your own ntfy's address here if you use UnifiedPush on Android" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./push\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "push-",

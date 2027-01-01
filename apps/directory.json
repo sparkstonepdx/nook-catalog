@@ -14,7 +14,6 @@
     { "key": "DIRECTORY_INTRO", "desc": "A line of text under the heading" },
     { "key": "DIRECTORY_SOURCE", "desc": "Where the list of apps comes from: your dashboard's address, then /api/v1/directory", "default": "{dashboard_url}/api/v1/directory" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./directory\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "directory-",

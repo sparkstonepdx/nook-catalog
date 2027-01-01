@@ -23,7 +23,6 @@
     { "key": "NOTIFY_EMAIL", "desc": "The email address to tell about each new problem. This needs an email app, like Mail relay" },
     { "key": "NOTIFY_FROM", "desc": "The address those emails come from. Your email app has to be able to send from its domain" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./reports\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "reports-",

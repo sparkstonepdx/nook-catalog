@@ -28,9 +28,6 @@
       "desc": "The address those emails come from. Your email app has to be able to send from its domain"
     }
   ],
-  "files": {
-    "run": "#!/bin/sh\nexec ./forms\n"
-  },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "forms-",

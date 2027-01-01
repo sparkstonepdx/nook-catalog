@@ -35,10 +35,6 @@
       "posts": true
     }
   },
-  "files": {
-    "run": "#!/bin/sh\nexec ./formlify\n",
-    "publish.sh": "#!/bin/sh\nexec ./formlify publish\n"
-  },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "formlify-",

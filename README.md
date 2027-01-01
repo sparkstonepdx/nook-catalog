@@ -33,7 +33,7 @@ Anyone can run a community catalog the same way: copy this repo, swap in your ow
 | `kind` | `web` (the default; gets `site`'s hostname), `service`, or `cron` (with `schedule`) |
 | `site` | The default site name: `ntfy` becomes ntfy.&lt;default domain&gt; |
 | `binary` | The executable's file name inside the release asset |
-| `files` | Other files for the site folder. A web app needs `run`, which gets `$PORT`, `$SITE_HOST` and `$HOME/data` |
+| `files` | Other files for the site folder. Put them in a folder beside the entry, under the name they have on the server: `apps/ntfy/run` for `apps/ntfy.json` (nook 1.86+ builds it). Short ones can be text here instead. A web app needs `run`, which gets `$PORT`, `$SITE_HOST` and `$HOME/data` |
 | `env` | Fields asked for at install: `key`, `desc`, `default` (may use `{site_host}` and `{site}`), `secret`, `required` |
 | `needs` | Shared services, bound automatically when exactly one provider is ready |
 | `health` | A path that answers under 400 when the app is up; an update that fails it rolls back |

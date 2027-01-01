@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+# everything PocketBase keeps lives in data/, which survives updates
+D="$HOME/data"
+mkdir -p "$D/pb_data" "$D/pb_public" "$D/pb_hooks" "$D/pb_migrations"
+flags="--dir=$D/pb_data --publicDir=$D/pb_public --hooksDir=$D/pb_hooks --migrationsDir=$D/pb_migrations"
+if [ ! -f "$D/pb_data/.superuser-made" ]; then
+  ./pocketbase superuser upsert "$PB_ADMIN_EMAIL" "$PB_ADMIN_PASSWORD" $flags
+  touch "$D/pb_data/.superuser-made"
+fi
+exec ./pocketbase serve --http="127.0.0.1:$PORT" $flags

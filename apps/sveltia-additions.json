@@ -13,7 +13,6 @@
   "env": [
     { "key": "ADMIN_SECRET", "desc": "At least 32 random characters. To make one, run openssl rand -base64 32. Keep it in a password manager: it opens the setup page and protects the passwords and keys stored here", "secret": true, "required": true }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./sveltia-additions\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "sveltia-additions-",

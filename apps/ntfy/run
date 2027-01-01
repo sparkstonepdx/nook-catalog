@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+mkdir -p "$HOME/data/ntfy/attachments"
+export NTFY_LISTEN_HTTP="127.0.0.1:$PORT"
+export NTFY_BEHIND_PROXY=true
+export NTFY_CACHE_FILE="$HOME/data/ntfy/cache.db"
+export NTFY_AUTH_FILE="$HOME/data/ntfy/auth.db"
+export NTFY_ATTACHMENT_CACHE_DIR="$HOME/data/ntfy/attachments"
+export NTFY_AUTH_DEFAULT_ACCESS="${NTFY_AUTH_DEFAULT_ACCESS:-deny-all}"
+if [ -n "${LOGIN_PASSWORD:-}" ]; then
+  LOGIN_USER="${LOGIN_USER:-admin}"
+  if ./ntfy user list 2>&1 | grep -q "^user $LOGIN_USER "; then
+    NTFY_PASSWORD="$LOGIN_PASSWORD" ./ntfy user change-pass "$LOGIN_USER" >/dev/null
+  else
+    NTFY_PASSWORD="$LOGIN_PASSWORD" ./ntfy user add --role=admin "$LOGIN_USER" >/dev/null
+  fi
+fi
+unset LOGIN_PASSWORD
+exec ./ntfy serve

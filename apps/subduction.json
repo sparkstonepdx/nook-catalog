@@ -16,9 +16,6 @@
       "default": "info"
     }
   ],
-  "files": {
-    "run": "#!/bin/sh\nexec ./subduction\n"
-  },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "subduction-",

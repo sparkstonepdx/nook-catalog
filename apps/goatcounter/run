@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+# not GOATCOUNTER_*: GoatCounter reads those as its own flags and refuses names it doesn't know
+mkdir -p "$HOME/data"
+DB="sqlite+$HOME/data/goatcounter.sqlite3"
+# make the site and its login before serving: until a site exists, GoatCounter offers anyone a sign-up form
+if [ ! -f "$HOME/data/goatcounter.sqlite3" ]; then
+  ./goatcounter db create site -createdb -db "$DB" -vhost "$SITE_HOST" -user.email "$GC_ADMIN_EMAIL" -user.password "$GC_ADMIN_PASSWORD"
+fi
+exec ./goatcounter serve -automigrate -listen "127.0.0.1:$PORT" -tls http -db "$DB"

@@ -21,7 +21,6 @@
     { "key": "NPM_URL", "desc": "This site's public address", "default": "https://{site_host}" },
     { "key": "OCI_MAX_MB", "desc": "The largest layer a container image can have, in MB", "default": "2048" }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./registry\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "registry-",

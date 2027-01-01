@@ -17,7 +17,6 @@
     { "key": "NETBIRD_ADMIN_EMAIL", "desc": "The email address you'll log in with. Changing it here later does nothing", "required": true },
     { "key": "NETBIRD_ADMIN_PASSWORD", "desc": "The password you'll log in with. Use at least 8 characters. To change it later, use NetBird, not this setting", "secret": true, "required": true }
   ],
-  "files": { "run": "#!/bin/sh\nexec ./netbird\n" },
   "source": {
     "github": "sparkstonepdx/nook-catalog",
     "tagPrefix": "netbird-",
