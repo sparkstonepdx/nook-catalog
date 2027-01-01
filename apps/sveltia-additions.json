@@ -1,7 +1,7 @@
 {
   "id": "sveltia-additions",
   "name": "Sveltia CMS Additions",
-  "description": "Team features for Sveltia CMS, self-hosted: users with a username and password and admin, editor and viewer roles, entry locks and who has an entry open, comments on entries, shared credentials, and several sites at /t/<ID>. Sveltia's own worker, unchanged, on Cloudflare's open-source workerd runtime, with its data on this server. Point a site's backend at it with auth_type: additions and base_url, then choose Use Admin Secret in the CMS.",
+  "description": "Let a team edit sites together in Sveltia CMS. People log in with a username and password, as an admin, an editor or a viewer. They can comment on entries, see who has one open, and lock it. One server can look after several sites, each at its own /t/ID address. To connect a site, set auth_type: additions and base_url in its backend settings, then choose Use Admin Secret in the CMS. It's Sveltia's own program, unchanged, and keeps its data on your server.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/sveltia-additions",
   "repo": "https://github.com/sveltia/sveltia-cms-additions",
   "license": "MIT / Apache-2.0",
@@ -11,7 +11,7 @@
   "memory": "256M",
   "binary": "sveltia-additions",
   "env": [
-    { "key": "ADMIN_SECRET", "desc": "At least 32 random characters (openssl rand -base64 32); keep it in a password manager. It opens the setup wizard and protects the key stored secrets are encrypted with", "secret": true, "required": true }
+    { "key": "ADMIN_SECRET", "desc": "At least 32 random characters. To make one, run openssl rand -base64 32. Keep it in a password manager: it opens the setup page and protects the passwords and keys stored here", "secret": true, "required": true }
   ],
   "files": { "run": "#!/bin/sh\nexec ./sveltia-additions\n" },
   "source": {

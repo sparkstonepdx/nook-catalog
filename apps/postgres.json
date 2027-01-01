@@ -1,7 +1,7 @@
 {
   "id": "postgres",
   "name": "PostgreSQL",
-  "description": "A PostgreSQL server your apps share: each app that needs postgres gets a login and a database of its own, and only sees DATABASE_URL. Pick the major version; each runs as its own app, so 16 and 17 can sit side by side.",
+  "description": "Give your apps a PostgreSQL database. Each app that needs one gets its own login and database, and can't see the others. You pick the major version. Each version is installed as its own app, so you can run 16 and 17 side by side.",
   "homepage": "https://www.postgresql.org",
   "license": "PostgreSQL",
   "repo": "https://www.postgresql.org/ftp/source/",
