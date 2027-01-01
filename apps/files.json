@@ -1,10 +1,10 @@
 {
   "id": "files",
   "name": "Files",
-  "description": "Keeps the files your apps give people, like installers and Android apps. Your builds upload them, and anyone with a nook login can download them. Make a file public to give it a link that works for everyone, or share it with a link that stops working on a date you choose.",
+  "description": "Keeps the files your apps give people, like installers and Android apps. Your builds upload them, and anyone with a nook login can download them. A website's CMS can keep its photos and documents here too, over S3. Make a file public to give it a link that works for everyone, or share it with a link that stops working on a date you choose.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/files",
   "license": "MIT",
-  "nook": "1.66.0",
+  "nook": "1.86.0",
   "kind": "web",
   "site": "files",
   "health": "/health",

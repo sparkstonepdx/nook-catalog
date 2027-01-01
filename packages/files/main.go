@@ -21,6 +21,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -29,17 +30,22 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 var (
-	appRE     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
-	segmentRE = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$`) // no leading dot: no hidden files, no ..
-	shareRE   = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)
+	appRE   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	shareRE = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)
 )
 
 const (
 	shareDefault = 7 * 24 * time.Hour
 	shareMax     = 30 * 24 * time.Hour
+
+	pathDepthMax = 8
+	nameBytesMax = 200 // leaves room under the disk's 255 for what's kept beside a file
+	pathRule     = "paths are up to 8 parts, each up to 200 bytes, with no \\ and none starting with a dot"
 )
 
 type server struct {
@@ -49,6 +55,7 @@ type server struct {
 	maxSize int64
 	public  string // https://files.example.com, for the URLs uploads return
 	tokens  *tokenStore
+	keys    *keyStore
 }
 
 type info struct {
@@ -71,15 +78,17 @@ func env(k, def string) string {
 	return def
 }
 
-// clean checks a relative path segment by segment: letters, digits, . _ -, no hidden or empty parts, 8 deep at most.
+// clean checks a relative path part by part: any name a person gives a file, but no hidden or empty parts, no .., and
+// nothing unprintable, 8 deep at most.
 func clean(p string) (string, bool) {
 	p = strings.Trim(p, "/")
 	parts := strings.Split(p, "/")
-	if p == "" || len(parts) > 8 {
+	if p == "" || len(parts) > pathDepthMax || !utf8.ValidString(p) {
 		return "", false
 	}
-	for _, s := range parts {
-		if !segmentRE.MatchString(s) {
+	for _, name := range parts {
+		unusable := func(r rune) bool { return r == '\\' || !unicode.IsPrint(r) }
+		if name == "" || len(name) > nameBytesMax || name[0] == '.' || strings.ContainsFunc(name, unusable) {
 			return "", false
 		}
 	}
@@ -111,9 +120,13 @@ func fail(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-func (s *server) url(app, rel string) string { return s.public + "/f/" + app + "/" + rel }
+func (s *server) url(app, rel string) string { return s.public + "/f/" + app + "/" + escapePath(rel) }
 
-func (s *server) publicURL(app, rel string) string { return s.public + "/p/" + app + "/" + rel }
+func (s *server) publicURL(app, rel string) string {
+	return s.public + "/p/" + app + "/" + escapePath(rel)
+}
+
+func escapePath(rel string) string { return (&url.URL{Path: rel}).EscapedPath() }
 
 // urls fills in a file's links: its own, and its public one while it's public.
 func (s *server) urls(app, rel string, in info) info {
@@ -156,12 +169,20 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.withLogin(w, r, func(string) { s.listTokens(w) })
 	case strings.HasPrefix(p, "/v1/tokens/") && r.Method == "DELETE":
 		s.withLogin(w, r, func(user string) { s.revokeToken(w, user, strings.TrimPrefix(p, "/v1/tokens/")) })
+	case strings.HasPrefix(p, s3Prefix):
+		s.serveS3(w, r)
+	case p == "/v1/s3-keys" && r.Method == "GET":
+		s.withLogin(w, r, func(string) { s.listKeys(w) })
+	case p == "/v1/s3-keys" && r.Method == "POST":
+		s.withLogin(w, r, func(user string) { s.newKey(w, r, user) })
+	case strings.HasPrefix(p, "/v1/s3-keys/") && r.Method == "DELETE":
+		s.withLogin(w, r, func(user string) { s.revokeKey(w, user, strings.TrimPrefix(p, "/v1/s3-keys/")) })
 	case p == "/v1/files" && r.Method == "GET":
 		s.withCaller(w, r, scopeRead, s.list)
 	case strings.HasPrefix(p, "/v1/files/"):
 		rel, ok := clean(strings.TrimPrefix(p, "/v1/files/"))
 		if !ok {
-			fail(w, 400, "paths are up to 8 parts of letters, digits, . _ and -, none starting with a dot")
+			fail(w, 400, pathRule)
 			return
 		}
 		switch r.Method {
@@ -287,19 +308,59 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request, app, rel string)
 		}
 		alias = a
 	}
-	if r.ContentLength > s.maxSize {
-		fail(w, 413, fmt.Sprintf("files are up to %d MB here (FILES_MAX_MB)", s.maxSize>>20))
+	visibility := func(at string) bool {
+		if pub != "" {
+			return pub == "1"
+		}
+		return s.isPublic(app, at)
+	}
+	in, err := s.store(w, r, app, rel, visibility(rel), "")
+	if err != nil {
+		var refused *uploadError
+		if !errors.As(err, &refused) {
+			refused = &uploadError{500, err.Error()}
+		}
+		fail(w, refused.status, refused.message)
 		return
+	}
+	out := map[string]any{"path": in.Path, "url": in.URL, "size": in.Size, "sha256": in.SHA256, "type": in.Type}
+	if in.Public {
+		out["publicUrl"] = s.publicURL(app, rel)
+	}
+	if alias != "" && alias != rel {
+		if a, err := s.link(app, rel, alias, in, visibility(alias)); err == nil {
+			out["alias"] = a.URL
+			if a.Public {
+				out["aliasPublicUrl"] = s.publicURL(app, alias)
+			}
+		}
+	}
+	log.Printf("%s uploaded %s (%d bytes)", app, rel, in.Size)
+	writeJSON(w, 201, out)
+}
+
+// uploadError is an upload that was refused, in words for whoever sent it.
+type uploadError struct {
+	status  int
+	message string
+}
+
+func (e *uploadError) Error() string { return e.message }
+
+// store saves r's body at rel. With expected, the body has to have that SHA-256. The file appears there whole, or
+// not at all.
+func (s *server) store(w http.ResponseWriter, r *http.Request, app, rel string, public bool, expected string) (info, error) {
+	tooBig := &uploadError{413, fmt.Sprintf("files are up to %d MB here (FILES_MAX_MB)", s.maxSize>>20)}
+	if r.ContentLength > s.maxSize {
+		return info{}, tooBig
 	}
 	dst := filepath.Join(s.root, app, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		fail(w, 409, "a file is in the way of that folder")
-		return
+		return info{}, &uploadError{409, "a file is in the way of that folder"}
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(dst), ".upload-*")
 	if err != nil {
-		fail(w, 500, err.Error())
-		return
+		return info{}, err
 	}
 	defer os.Remove(tmp.Name())
 	h := sha256.New()
@@ -308,51 +369,63 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request, app, rel string)
 	if err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			fail(w, 413, fmt.Sprintf("files are up to %d MB here (FILES_MAX_MB)", s.maxSize>>20))
-			return
+			return info{}, tooBig
 		}
-		fail(w, 400, "the upload broke off: "+err.Error())
-		return
+		return info{}, &uploadError{400, "the upload broke off: " + err.Error()}
+	}
+	sum := hex.EncodeToString(h.Sum(nil))
+	if expected != "" && sum != expected {
+		return info{}, &uploadError{400, "what arrived isn't what was signed: send it again"}
 	}
 	if fi, err := os.Stat(dst); err == nil && fi.IsDir() {
-		fail(w, 409, "that's a folder")
-		return
+		return info{}, &uploadError{409, "that's a folder"}
 	}
 	os.Chmod(tmp.Name(), 0o644)
 	if err := os.Rename(tmp.Name(), dst); err != nil {
-		fail(w, 500, err.Error())
-		return
+		return info{}, err
 	}
-	isPublic := func(at string) bool {
-		if pub != "" {
-			return pub == "1"
-		}
-		old, _ := s.loadMeta(app, at)
-		return old.Public
-	}
-	in := info{Path: rel, URL: s.url(app, rel), Size: n, SHA256: hex.EncodeToString(h.Sum(nil)), Type: contentType(rel), Modified: time.Now().UTC(), Public: isPublic(rel)}
+	in := info{Path: rel, URL: s.url(app, rel), Size: n, SHA256: sum, Type: contentType(rel), Modified: time.Now().UTC(), Public: public}
 	s.saveMeta(app, rel, in)
-	out := map[string]any{"path": in.Path, "url": in.URL, "size": in.Size, "sha256": in.SHA256, "type": in.Type}
-	if in.Public {
-		out["publicUrl"] = s.publicURL(app, rel)
+	return in, nil
+}
+
+// link puts the file at from, described by in, at to as well. They're one file on disk until either is replaced.
+func (s *server) link(app, from, to string, in info, public bool) (info, error) {
+	dst := filepath.Join(s.root, app, filepath.FromSlash(to))
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return info{}, &uploadError{409, "a file is in the way of that folder"}
 	}
-	if alias != "" && alias != rel {
-		adst := filepath.Join(s.root, app, filepath.FromSlash(alias))
-		atmp := adst + ".link"
-		os.Remove(atmp)
-		if err := os.Link(dst, atmp); err == nil {
-			os.Rename(atmp, adst)
-			a := in
-			a.Path, a.URL, a.Public = alias, s.url(app, alias), isPublic(alias)
-			s.saveMeta(app, alias, a)
-			out["alias"] = a.URL
-			if a.Public {
-				out["aliasPublicUrl"] = s.publicURL(app, alias)
-			}
-		}
+	if fi, err := os.Stat(dst); err == nil && fi.IsDir() {
+		return info{}, &uploadError{409, "that's a folder"}
 	}
-	log.Printf("%s uploaded %s (%d bytes)", app, rel, n)
-	writeJSON(w, 201, out)
+	tmp := filepath.Join(filepath.Dir(dst), ".link-"+newID())
+	if err := os.Link(filepath.Join(s.root, app, filepath.FromSlash(from)), tmp); err != nil {
+		return info{}, err
+	}
+	defer os.Remove(tmp) // renaming onto the same file leaves it behind
+	if err := os.Rename(tmp, dst); err != nil {
+		return info{}, err
+	}
+	in.Path, in.URL, in.Type, in.Public = to, s.url(app, to), contentType(to), public
+	s.saveMeta(app, to, in)
+	return in, nil
+}
+
+func (s *server) isPublic(app, rel string) bool {
+	in, _ := s.loadMeta(app, rel)
+	return in.Public
+}
+
+// describe is what's known about a file, worked out from the disk when nothing was written down.
+func (s *server) describe(app, rel string) (info, bool) {
+	fi, err := os.Stat(filepath.Join(s.root, app, filepath.FromSlash(rel)))
+	if err != nil || fi.IsDir() {
+		return info{}, false
+	}
+	if in, ok := s.loadMeta(app, rel); ok {
+		return in, true
+	}
+	return info{Path: rel, Size: fi.Size(), Type: contentType(rel), Modified: fi.ModTime().UTC()}, true
 }
 
 func (s *server) metaPath(app, rel string) string {
@@ -385,22 +458,46 @@ func (s *server) stat(w http.ResponseWriter, app, rel string) {
 }
 
 func (s *server) remove(w http.ResponseWriter, app, rel string, c caller) {
-	p := filepath.Join(s.root, app, filepath.FromSlash(rel))
-	if fi, err := os.Stat(p); err != nil || fi.IsDir() {
+	if !s.removeFile(app, rel) {
 		fail(w, 404, "no such file")
 		return
+	}
+	log.Printf("%s deleted %s/%s", cmpOr(c.user, c.app+" (token)"), app, rel)
+	w.WriteHeader(204)
+}
+
+// removeFile deletes a file with its links, and says whether there was one.
+func (s *server) removeFile(app, rel string) bool {
+	p := filepath.Join(s.root, app, filepath.FromSlash(rel))
+	if fi, err := os.Stat(p); err != nil || fi.IsDir() {
+		return false
 	}
 	os.Remove(p)
 	os.Remove(s.metaPath(app, rel))
 	s.dropShares(app, rel)
-	log.Printf("%s deleted %s/%s", cmpOr(c.user, c.app+" (token)"), app, rel)
-	// empty folders go too, up to the app's own
-	for d := filepath.Dir(p); d != filepath.Join(s.root, app); d = filepath.Dir(d) {
-		if os.Remove(d) != nil {
-			break
+	s.dropEmptyFolders(app, filepath.Dir(p))
+	return true
+}
+
+// dropEmptyFolders removes folder if it's empty, and the ones it was in, up to the app's own.
+func (s *server) dropEmptyFolders(app, folder string) {
+	for ; folder != filepath.Join(s.root, app); folder = filepath.Dir(folder) {
+		if os.Remove(folder) != nil {
+			return
 		}
 	}
-	w.WriteHeader(204)
+}
+
+// filesNamed finds every file called name under base.
+func filesNamed(base, name string) []string {
+	found := []string{}
+	filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && d.Name() == name {
+			found = append(found, p)
+		}
+		return nil
+	})
+	return found
 }
 
 // GET /v1/files: every file of the token's app, or for a logged-in user, of every app (?app=A for one).
@@ -494,7 +591,7 @@ func (s *server) serveFile(w http.ResponseWriter, r *http.Request, app, rel, cac
 		h.Set("X-Checksum-SHA256", in.SHA256)
 	}
 	if !inline(typ) {
-		h.Set("Content-Disposition", "attachment; filename="+strconv.Quote(path.Base(rel)))
+		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(rel)}))
 	}
 	http.ServeContent(w, r, rel, fi.ModTime(), f)
 }
@@ -516,7 +613,7 @@ func main() {
 		maxMB = 2047
 	}
 	data := env("FILES_DATA", filepath.Join(env("HOME", "."), "data"))
-	s := &server{root: filepath.Join(data, "files"), meta: filepath.Join(data, "meta"), shares: filepath.Join(data, "shares"), maxSize: int64(maxMB) << 20, tokens: newTokenStore(data),
+	s := &server{root: filepath.Join(data, "files"), meta: filepath.Join(data, "meta"), shares: filepath.Join(data, "shares"), maxSize: int64(maxMB) << 20, tokens: newTokenStore(data), keys: newKeyStore(data),
 		public: strings.TrimRight(env("FILES_URL", "https://"+env("SITE_HOST", "localhost")), "/")}
 	os.MkdirAll(s.root, 0o755)
 	addr := "127.0.0.1:" + env("PORT", "8080")
@@ -568,14 +665,10 @@ func (s *server) setPublic(w http.ResponseWriter, r *http.Request, c caller) {
 		fail(w, 403, "a token changes only its own app's files")
 		return
 	}
-	if fi, err := os.Stat(filepath.Join(s.root, app, filepath.FromSlash(rel))); err != nil || fi.IsDir() {
+	meta, ok := s.describe(app, rel)
+	if !ok {
 		fail(w, 404, "no such file")
 		return
-	}
-	meta, ok := s.loadMeta(app, rel)
-	if !ok {
-		fi, _ := os.Stat(filepath.Join(s.root, app, filepath.FromSlash(rel)))
-		meta = info{Path: rel, Size: fi.Size(), Type: contentType(rel), Modified: fi.ModTime().UTC()}
 	}
 	meta.Public = *in.Public
 	s.saveMeta(app, rel, meta)
