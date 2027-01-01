@@ -1,7 +1,7 @@
 {
   "id": "forms",
   "name": "Forms",
-  "description": "Make forms and collect answers, like Google Forms, on your own server. Build one in the editor, share its link, and read the responses as a summary, a table or a CSV. Anyone with the link can answer; everything else stays behind your nook login.",
+  "description": "Make forms and collect answers, like Google Forms, on your own server. Build a form, then share its link. Anyone with the link can answer, but only people with a nook login can see the answers. Read them as a summary, a table or a CSV.",
   "homepage": "https://github.com/sparkstonepdx/nook-catalog/tree/main/packages/forms",
   "license": "MIT",
   "kind": "web",
@@ -21,11 +21,11 @@
   "env": [
     {
       "key": "NOTIFY_EMAIL",
-      "desc": "Who gets an email for each response (needs the email service, like Mail relay)"
+      "desc": "The email address to tell about each answer. This needs an email app, like Mail relay"
     },
     {
       "key": "NOTIFY_FROM",
-      "desc": "The address those emails come from, on a domain the email service sends for"
+      "desc": "The address those emails come from. Your email app has to be able to send from its domain"
     }
   ],
   "files": {

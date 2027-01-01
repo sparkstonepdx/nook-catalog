@@ -1,7 +1,7 @@
 {
   "id": "ntfy",
   "name": "ntfy",
-  "description": "Push notifications to phones and desktops over plain HTTP PUT/POST. Private unless you open it: reading and publishing need a login or an app's token.",
+  "description": "Send notifications to your phone or computer from any script or app. One web request sends one. It's private unless you open it: people need a login, and apps need their own token, to read or send.",
   "homepage": "https://ntfy.sh",
   "license": "Apache-2.0 / GPL-2.0",
   "kind": "web",
@@ -12,22 +12,22 @@
   "env": [
     {
       "key": "NTFY_BASE_URL",
-      "desc": "Public URL of this server",
+      "desc": "This site's public address",
       "default": "https://{site_host}"
     },
     {
       "key": "LOGIN_USER",
-      "desc": "Your own ntfy login, to subscribe in the ntfy app and web page",
+      "desc": "The username you'll use in the ntfy app and on its web page",
       "default": "admin"
     },
     {
       "key": "LOGIN_PASSWORD",
-      "desc": "Its password. Without one there's no login, and only bound apps can use this server",
+      "desc": "The password you'll use there. Without one you can't log in, and only apps you connect can use ntfy",
       "secret": true
     },
     {
       "key": "NTFY_AUTH_DEFAULT_ACCESS",
-      "desc": "What anyone without a login may do: deny-all, read-only, write-only or read-write. Anything but deny-all makes every topic public",
+      "desc": "What people without a login can do: deny-all, read-only, write-only or read-write. Anything except deny-all makes every topic public",
       "default": "deny-all"
     }
   ],
