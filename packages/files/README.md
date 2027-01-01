@@ -2,7 +2,7 @@
 
 File storage for the apps on a nook server: APKs, installers, release downloads. CI (or you) uploads with the app's `NOOK_TOKEN`. People with a nook login download. A public file has a link anyone can use, for as long as it stays public, and a share link lets anyone download one file until it expires. Each app has its own folder, `/f/<app>/...`, and only that app's token can change it. A project with no nook app gets a folder with a token you make on the dashboard.
 
-Needs nook 1.66 or later: the app asks for nook's login itself (`"auth": "nook-login"`), so its Nook login switch is on from the start, and nook makes its tokens (`"tokens"`). Until the dashboard's address is set, only tokens and share links get in.
+Needs nook 1.86 or later: the app asks for nook's login itself (`"auth": "nook-login"`), so its Nook login switch is on from the start, and nook makes its tokens (`"tokens"`). Until the dashboard's address is set, only tokens and share links get in.
 
 ## Upload from CI
 
@@ -60,6 +60,40 @@ Everywhere this page says "token", one of these works too, if it has the scope.
 
 Before 0.6 this site made its own tokens (`files_...`). They still work, with everything allowed in their folder. The page lists them, with **Revoke**, until the last one is gone. Ten wrong tokens from one address in ten minutes and that address waits.
 
+## Uploads over S3, for a website's CMS
+
+Files speaks the part of Amazon's S3 API that a CMS's media library uses, so a site can keep its photos and documents here instead of in its repo. Each folder is a bucket.
+
+1. On the Files page, under **S3 keys**, say what the key is for, name the folder, and choose **Anyone can see what it uploads** for a public website.
+2. Copy the secret. It's shown once. The other settings are there to copy too.
+
+In Sveltia CMS, that's the `aws_s3` media library with an `endpoint`:
+
+```yaml
+media_libraries:
+  aws_s3:
+    label: Files # the name editors see
+    access_key_id: EC5602DA31260A7994E8
+    bucket: my-website
+    region: auto # needed, but any value works
+    endpoint: https://files.example.com/s3
+    public_url: https://files.example.com/p/my-website
+```
+
+The secret doesn't go in the config. The CMS asks each editor for it once, or an admin stores it in Sveltia CMS Additions.
+
+From a script, `curl` signs requests itself:
+
+```sh
+curl -fsS -T flyer.pdf --user "$KEY_ID:$SECRET" --aws-sigv4 "aws:amz:auto:s3" https://files.example.com/s3/my-website/flyer.pdf
+```
+
+- **What works:** list (`list-type=2`, with `prefix`, `delimiter` and pages), download, upload, copy, delete, and empty folders. Checked with Sveltia CMS 5.28 and curl. Uploads in signed chunks or several parts, and making buckets, aren't supported.
+- **What a key can do:** list, read, upload and delete in its own folder, and nothing anywhere else. **Revoke** on the page ends it at once.
+- **Public or private:** a key made for public uploads makes each file public. Another key leaves a file as it was, and new ones private. `x-amz-acl: public-read` or `private` decides for one upload. A renamed file stays as it was.
+- **From a browser on any site:** allowed, since nothing gets in without a signature.
+- **Why these keys aren't on nook's dashboard:** nook keeps only a hash of each token, and checking an S3 signature takes the secret itself. It's in `$HOME/data/s3-keys.json`, readable only by this app, and in its backups, which are encrypted.
+
 ## API
 
 | | | |
@@ -75,11 +109,15 @@ Before 0.6 this site made its own tokens (`files_...`). They still work, with ev
 | `POST /v1/public` | token or login | JSON `{"path", "public": true}` (plus `"app"` with a login): makes a file public or private. Returns the file with `publicUrl` |
 | `GET /v1/tokens` | login | the tokens made here before 0.6: `id`, `label`, `folder`, `by`, `created`, `used` (to the hour) |
 | `DELETE /v1/tokens/ID` | login | revokes one |
+| `GET /v1/s3-keys` | login | the S3 keys: `id`, `label`, `folder`, `public`, `by`, `created`, `used` (to the hour) |
+| `POST /v1/s3-keys` | login | JSON `{"folder", "label", "public"}`. Returns the key with its `secret`, `endpoint` and `publicUrl` |
+| `DELETE /v1/s3-keys/ID` | login | revokes one |
+| `/s3/FOLDER`, `/s3/FOLDER/PATH` | S3 key | the S3 API, above |
 | `GET /p/APP/PATH` | open | a public file; 404 otherwise |
 | `GET /s/ID` | open | the shared file; 410 once the link has expired |
 
 - **Who:** a login is a nook dashboard user allowed on the Files app (admins, or users given it). They see every app's files. A token sees only its own app's, or its folder's.
-- **Paths:** up to 8 parts of letters, digits, `.`, `_` and `-`, none starting with a dot.
+- **Paths:** up to 8 parts, each up to 200 bytes, with any letters, spaces and punctuation but `\`. None starts with a dot.
 - **Downloads:** ranges work, so an interrupted download resumes. They send `X-Checksum-SHA256`. Public files are cached for 5 minutes. Share links send `noindex` and no referrer.
 - **What opens in place:** images, video, audio, PDF, plain text and JSON. Everything else downloads as an attachment, including APKs and HTML. Nothing served can run script on this origin.
 - **APKs:** sent as `application/vnd.android.package-archive`, so Android offers to install them.
@@ -91,8 +129,8 @@ Before 0.6 this site made its own tokens (`files_...`). They still work, with ev
 | `FILES_MAX_MB` | 2047 | largest upload; 2047 is the most, since nook caps any one file an app writes at 2 GB |
 | `FILES_URL` | `https://{site_host}` | the base of the URLs uploads and shares return |
 
-Files are in `$HOME/data/files`, their checksums in `$HOME/data/meta`, share links in `$HOME/data/shares`, tokens from before 0.6 (their hashes) in `$HOME/data/tokens.json`.
+Files are in `$HOME/data/files`, their checksums in `$HOME/data/meta`, share links in `$HOME/data/shares`, S3 keys in `$HOME/data/s3-keys.json`, tokens from before 0.6 (their hashes) in `$HOME/data/tokens.json`.
 
 ## Development
 
-`go test ./...` covers upload, alias, downloads with a login, a token and neither, ranges, checksums, per-app lists and deletes, public files (upload, aliases keeping it, who may, private looking missing, delete ending it), share links (making, limits, who may, expiry, stopping), tokens from the dashboard (what each scope allows, everything refused outside their folder), older tokens (the same, revoking, wrong tokens per client), the page, refused paths, the size limit, and HTML that downloads instead of running.
+`go test ./...` covers upload, alias, downloads with a login, a token and neither, ranges, checksums, per-app lists and deletes, public files (upload, aliases keeping it, who may, private looking missing, delete ending it), share links (making, limits, who may, expiry, stopping), tokens from the dashboard (what each scope allows, everything refused outside their folder), older tokens (the same, revoking, wrong tokens per client), S3 (Amazon's own worked signature, uploads, lists by page and folder, renames, who can see what, and everything a bad or borrowed signature should be refused), the page, refused paths, the size limit, and HTML that downloads instead of running.
