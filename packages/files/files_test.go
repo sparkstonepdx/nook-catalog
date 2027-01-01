@@ -13,7 +13,7 @@ import (
 
 func newTest(t *testing.T) *server {
 	d := t.TempDir()
-	return &server{root: d + "/files", meta: d + "/meta", shares: d + "/shares", maxSize: 1 << 20, public: "https://files.example.com", tokens: newTokenStore(d)}
+	return &server{root: d + "/files", meta: d + "/meta", shares: d + "/shares", maxSize: 1 << 20, public: "https://files.example.com", tokens: newTokenStore(d), keys: newKeyStore(d)}
 }
 
 func do(s *server, method, path, app, body string) *httptest.ResponseRecorder {
@@ -96,7 +96,7 @@ func TestUploadDownload(t *testing.T) {
 
 func TestPathsAndLimits(t *testing.T) {
 	s := newTest(t)
-	for _, p := range []string{"/v1/files/../x", "/v1/files/.env", "/v1/files/a/.hidden/x", "/v1/files/a//b", "/v1/files/a%20b"} {
+	for _, p := range []string{"/v1/files/../x", "/v1/files/.env", "/v1/files/a/.hidden/x", "/v1/files/a//b", "/v1/files/a%5Cb", "/v1/files/a%0Ab", "/v1/files/" + strings.Repeat("x", 201)} {
 		if w := do(s, "PUT", p, "kinlog", "x"); w.Code != 400 && w.Code != 404 {
 			t.Errorf("%s: %d", p, w.Code)
 		}

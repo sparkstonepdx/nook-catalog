@@ -42,6 +42,17 @@ func (s *server) home(w http.ResponseWriter, r *http.Request) {
 <p class="hint">To upload or download from a laptop, a device or another project, make a token on your nook dashboard, under Tokens. Send it as <code>Authorization: Bearer TOKEN</code>.</p>
 <div id="older-tokens" hidden><p class="hint">These were made here before, and still work until you revoke them. Each one can do everything in its folder.</p><ul class="list" id="token-list"></ul></div>
 </section>
+<section><h2>S3 keys</h2>
+<p class="hint">For a website's CMS, or anything else that uploads to Amazon S3. A key works on one folder, and can list, upload and delete there.</p>
+<form class="key-form" id="key-form">
+<label>What it's for<input class="input" id="key-label" maxlength="80" required placeholder="The website's CMS"></label>
+<label>Folder<input class="input" id="key-folder" required pattern="[a-z0-9][a-z0-9\-]{0,62}" title="Lowercase letters, digits and dashes" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="my-website"></label>
+<label class="switch"><input type="checkbox" role="switch" id="key-public" checked><span>Anyone can see what it uploads</span></label>
+<button class="btn">Make a key</button>
+</form>
+<div id="new-key" role="status"></div>
+<ul class="list" id="key-list" hidden></ul>
+</section>
 </main>
 </body>
 </html>
@@ -67,6 +78,9 @@ const size = (n) => n < 1024 ? n + " B" : n < 1 << 20 ? (n / 1024).toFixed(1) + 
 const when = (t) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const durations = [["1 hour", 1], ["1 day", 24], ["7 days", 168], ["30 days", 720]];
 
+const encodePath = (path) => path.split("/").map(encodeURIComponent).join("/");
+const day = (seconds) => new Date(seconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+
 async function api(method, path, body) {
   const res = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body), credentials: "same-origin" });
   if (res.status === 204) return null;
@@ -75,8 +89,8 @@ async function api(method, path, body) {
   return out;
 }
 
-function copyRow(url) {
-  const input = el("input", { className: "input", value: url, readOnly: true });
+function copyRow(url, label = "Link") {
+  const input = el("input", { className: "input", value: url, readOnly: true, ariaLabel: label });
   input.addEventListener("focus", () => input.select());
   const btn = el("button", { className: "btn", textContent: "Copy" });
   btn.addEventListener("click", async () => { await navigator.clipboard.writeText(url); btn.textContent = "Copied"; setTimeout(() => (btn.textContent = "Copy"), 1500); });
@@ -126,7 +140,7 @@ function deleteControls(f) {
     yes.addEventListener("click", async () => {
       yes.disabled = no.disabled = true;
       try {
-        await api("DELETE", "/v1/files/" + f.path + "?app=" + encodeURIComponent(f.app));
+        await api("DELETE", "/v1/files/" + encodePath(f.path) + "?app=" + encodeURIComponent(f.app));
         await Promise.all([loadFiles(), loadLinks()]);
       } catch (e) {
         out.replaceChildren(el("small", { className: "error", textContent: e.message }));
@@ -163,7 +177,7 @@ async function loadFiles() {
   document.getElementById("apps").replaceChildren(...[...byApp].map(([app, fs]) => el("div", { className: "app" },
     el("h3", { textContent: app }),
     el("ul", { className: "list" }, ...fs.map((f) => el("li", { className: "row" },
-      el("div", { className: "row-main" }, el("a", { href: "/f/" + f.app + "/" + f.path, textContent: f.path }), el("small", { textContent: size(f.size) + " · " + when(f.modified) })),
+      el("div", { className: "row-main" }, el("a", { href: "/f/" + f.app + "/" + encodePath(f.path), textContent: f.path }), el("small", { textContent: size(f.size) + " · " + when(f.modified) })),
       ...shareControls(f), ...(() => {
         const [pub, pubOut] = publicControls(f), [del, delOut] = deleteControls(f);
         return [el("div", { className: "file-tools" }, pub, del), pubOut, delOut];
@@ -173,7 +187,6 @@ async function loadFiles() {
 async function loadTokens() {
   const { tokens } = await api("GET", "/v1/tokens");
   const list = document.getElementById("token-list");
-  const day = (seconds) => new Date(seconds * 1000).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
   list.replaceChildren(...tokens.map((token) => {
     const revoke = el("button", { className: "btn subtle", textContent: "Revoke" });
     revoke.addEventListener("click", async () => { revoke.disabled = true; await api("DELETE", "/v1/tokens/" + token.id); loadTokens(); });
@@ -185,7 +198,61 @@ async function loadTokens() {
   document.getElementById("older-tokens").hidden = tokens.length === 0;
 }
 
+async function loadKeys() {
+  const { keys } = await api("GET", "/v1/s3-keys");
+  const list = document.getElementById("key-list");
+  list.replaceChildren(...keys.map((key) => {
+    const out = el("div", { className: "out" });
+    const revoke = el("button", { className: "btn subtle", textContent: "Revoke" });
+    revoke.addEventListener("click", () => {
+      const yes = el("button", { className: "btn danger", textContent: "Revoke it" });
+      const no = el("button", { className: "btn subtle", textContent: "Keep" });
+      no.addEventListener("click", () => out.replaceChildren());
+      yes.addEventListener("click", async () => {
+        yes.disabled = no.disabled = true;
+        try {
+          await api("DELETE", "/v1/s3-keys/" + key.id);
+          await loadKeys();
+        } catch (e) {
+          out.replaceChildren(el("small", { className: "error", textContent: e.message }));
+        }
+      });
+      out.replaceChildren(el("small", { textContent: "Revoke this key? Whatever uses it can't upload any more. Its files stay." }), el("div", { className: "share" }, yes, no));
+    });
+    const visibility = key.public ? "uploads are public" : "uploads are private";
+    const lastUsed = key.used ? "last used " + day(key.used) : "never used";
+    return el("li", { className: "row" },
+      el("div", { className: "row-main" }, el("span", { textContent: key.label }), el("small", { textContent: [key.folder, visibility, key.id, "made by " + key.by + " " + day(key.created), lastUsed].join(" · ") })),
+      revoke, out);
+  }));
+  list.hidden = keys.length === 0;
+}
+
+function showNewKey({ key, endpoint, publicUrl }) {
+  const settings = [["Secret access key", key.secret], ["Access key ID", key.id], ["Endpoint", endpoint], ["Bucket", key.folder], ["Region (any works)", "auto"]];
+  if (key.public) settings.push(["Public address", publicUrl]);
+  document.getElementById("new-key").replaceChildren(el("div", { className: "new-key" },
+    el("p", { className: "hint", textContent: "Copy the secret now. It isn't shown again." }),
+    ...settings.map(([name, value]) => el("div", {}, el("small", { textContent: name }), copyRow(value, name)))));
+}
+
+document.getElementById("key-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target, button = form.querySelector("button");
+  const field = (name) => document.getElementById("key-" + name);
+  button.disabled = true;
+  try {
+    showNewKey(await api("POST", "/v1/s3-keys", { label: field("label").value, folder: field("folder").value, public: field("public").checked }));
+    form.reset();
+    await loadKeys();
+  } catch (e) {
+    document.getElementById("new-key").replaceChildren(el("p", { className: "error", textContent: e.message }));
+  }
+  button.disabled = false;
+});
+
 loadTokens().catch(() => {});
+loadKeys().catch(() => {});
 loadFiles().catch((e) => document.getElementById("apps").replaceChildren(el("p", { className: "error", textContent: e.message })));
 loadLinks().catch(() => {});
 `
@@ -210,6 +277,9 @@ code { font-size: 13px; }
 .btn { cursor: pointer; font-weight: 600; } .btn:disabled { opacity: .5; } .btn.subtle { justify-self: start; font-weight: 500; color: var(--muted); }
 .error { color: var(--error); }
 .file-tools { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.key-form, .new-key { display: grid; gap: 12px; margin: 12px 0; }
+.key-form label:not(.switch) { display: grid; gap: 4px; font-size: 14px; } .key-form .btn { justify-self: start; }
+.new-key { padding: 12px; border: 1px solid var(--accent); border-radius: 12px; background: var(--card); } .new-key p { margin: 0; }
 .btn.danger { background: var(--error); border-color: var(--error); color: var(--bg); }
 .switch { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; justify-self: start; }
 .switch input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }

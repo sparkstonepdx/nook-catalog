@@ -76,12 +76,18 @@ func (t *tokenStore) load() ([]filesToken, error) {
 	return tokens, nil
 }
 
-func (t *tokenStore) save(tokens []filesToken) error {
-	b, _ := json.MarshalIndent(tokens, "", "  ")
-	if err := os.MkdirAll(filepath.Dir(t.path), 0o700); err != nil {
+func (t *tokenStore) save(tokens []filesToken) error { return saveSecret(t.path, tokens) }
+
+// saveSecret writes v as JSON that only this app can read, whole or not at all.
+func saveSecret(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
 		return err
 	}
-	temporary, err := os.CreateTemp(filepath.Dir(t.path), ".tokens-*")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".secret-*") // 0600
 	if err != nil {
 		return err
 	}
@@ -93,7 +99,7 @@ func (t *tokenStore) save(tokens []filesToken) error {
 	if err := temporary.Close(); err != nil {
 		return err
 	}
-	return os.Rename(temporary.Name(), t.path)
+	return os.Rename(temporary.Name(), path)
 }
 
 func hashOf(token string) string {
@@ -192,14 +198,14 @@ func clientAddress(r *http.Request) string {
 	return host
 }
 
-// withLogin runs f for someone logged in to nook: older tokens are theirs to revoke.
+// withLogin runs f for someone logged in to nook: S3 keys and older tokens are theirs to make and revoke.
 func (s *server) withLogin(w http.ResponseWriter, r *http.Request, f func(user string)) {
 	c, ok := s.callerOf(w, r)
 	if !ok {
 		return
 	}
 	if c.user == "" {
-		fail(w, 403, "only someone logged in to nook can see and revoke tokens")
+		fail(w, 403, "only someone logged in to nook can see, make and revoke these")
 		return
 	}
 	f(c.user)
